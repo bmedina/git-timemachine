@@ -6,6 +6,8 @@ struct BlameLineRow: View {
     let isGroupStart: Bool
     let dateRange: ClosedRange<Date>
     let font: Font
+    let isSelected: Bool
+    let onTap: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
@@ -32,25 +34,45 @@ struct BlameLineRow: View {
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 1)
-        .background(ColorMapping.backgroundColor(for: line.authorDate, in: dateRange))
+        .background(
+            isSelected
+                ? Color.accentColor.opacity(0.25)
+                : ColorMapping.backgroundColor(for: line.authorDate, in: dateRange)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
     }
 }
 
 struct BlameTextView: View {
     let blame: BlameResult
     let font: Font
+    let selectedDisplayLine: Int?
+    let onLineTap: (BlameLine) -> Void
 
     var body: some View {
-        ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(blame.groups) { group in
-                    ForEach(Array(group.lines.enumerated()), id: \.element.id) { index, line in
-                        BlameLineRow(
-                            line: line,
-                            isGroupStart: index == 0,
-                            dateRange: blame.dateRange,
-                            font: font
-                        )
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(blame.groups) { group in
+                        ForEach(Array(group.lines.enumerated()), id: \.element.id) { index, line in
+                            BlameLineRow(
+                                line: line,
+                                isGroupStart: index == 0,
+                                dateRange: blame.dateRange,
+                                font: font,
+                                isSelected: line.id == selectedDisplayLine,
+                                onTap: { onLineTap(line) }
+                            )
+                            .id(line.id)
+                        }
+                    }
+                }
+            }
+            .onChange(of: selectedDisplayLine) { _, newValue in
+                if let lineId = newValue {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        proxy.scrollTo(lineId, anchor: .center)
                     }
                 }
             }

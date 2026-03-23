@@ -30,12 +30,22 @@ public struct TimeMachineView: View {
             }
 
             if let blame = viewModel.blame {
-                BlameTextView(blame: blame, font: fontConfig.font)
+                BlameTextView(
+                    blame: blame,
+                    font: fontConfig.font,
+                    selectedDisplayLine: viewModel.selectedDisplayLine,
+                    onLineTap: { line in viewModel.selectLine(line) }
+                )
             } else if viewModel.isLoading || viewModel.isBlameLoading {
                 ZStack {
                     if let stale = viewModel.staleBlame {
-                        BlameTextView(blame: stale, font: fontConfig.font)
-                            .opacity(0.3)
+                        BlameTextView(
+                            blame: stale,
+                            font: fontConfig.font,
+                            selectedDisplayLine: nil,
+                            onLineTap: { _ in }
+                        )
+                        .opacity(0.3)
                     }
                     ProgressView("Loading…")
                 }
@@ -45,6 +55,23 @@ public struct TimeMachineView: View {
                     .foregroundStyle(.red)
                     .padding()
                 Spacer()
+            }
+
+            if viewModel.selectionMissing {
+                HStack(spacing: 4) {
+                    Image(systemName: "info.circle")
+                    Text("Selected line is not present at this commit")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, alignment: .center)
+            }
+
+            if let commit = viewModel.detailCommit {
+                Divider()
+                CommitDetailView(commit: commit)
             }
         }
         .frame(minWidth: 800, minHeight: 600)

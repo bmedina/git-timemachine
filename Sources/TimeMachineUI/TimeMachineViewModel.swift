@@ -1,6 +1,12 @@
 import SwiftUI
 import TimeMachineCore
 
+/// Identity-based selection anchor: tracks a line across slider changes.
+public struct SelectionAnchor: Equatable {
+    public let commitHash: String
+    public let originalLineNumber: Int
+}
+
 @Observable
 @MainActor
 public final class TimeMachineViewModel {
@@ -13,6 +19,19 @@ public final class TimeMachineViewModel {
     public var isBlameLoading: Bool = false
     public var error: String?
     public var fileName: String = ""
+
+    // Selection state
+    public var selectionAnchor: SelectionAnchor?
+    public var selectedDisplayLine: Int?
+    public var selectionMissing: Bool = false
+
+    /// The commit to show in the detail panel: selected line's commit, or slider's current commit.
+    public var detailCommit: Commit? {
+        if let anchor = selectionAnchor, let blame {
+            return blame.commits[anchor.commitHash]
+        }
+        return currentCommit
+    }
 
     let provider: TimeMachineDataProvider
     let filePath: String
@@ -94,6 +113,7 @@ public final class TimeMachineViewModel {
                 guard !Task.isCancelled else { return }
                 self.blame = result
                 self.staleBlame = nil
+                self.resolveSelection(in: result)
             } catch {
                 guard !Task.isCancelled else { return }
                 self.blame = nil
@@ -103,6 +123,42 @@ public final class TimeMachineViewModel {
             self.isBlameLoading = false
         }
         await blameTask?.value
+    }
+
+    /// Called when a blame line is tapped. Sets the selection anchor.
+    public func selectLine(_ line: BlameLine) {
+        let anchor = SelectionAnchor(
+            commitHash: line.commitHash,
+            originalLineNumber: line.originalLineNumber
+        )
+        if selectionAnchor == anchor {
+            // Tapping same line deselects
+            selectionAnchor = nil
+            selectedDisplayLine = nil
+            selectionMissing = false
+        } else {
+            selectionAnchor = anchor
+            selectedDisplayLine = line.id
+            selectionMissing = false
+        }
+    }
+
+    /// After loading new blame, resolve the selection anchor to a display line.
+    private func resolveSelection(in result: BlameResult) {
+        guard let anchor = selectionAnchor else {
+            selectedDisplayLine = nil
+            selectionMissing = false
+            return
+        }
+        if let match = result.lines.first(where: {
+            $0.commitHash == anchor.commitHash && $0.originalLineNumber == anchor.originalLineNumber
+        }) {
+            selectedDisplayLine = match.id
+            selectionMissing = false
+        } else {
+            selectedDisplayLine = nil
+            selectionMissing = true
+        }
     }
 
     /// Formatted date for the current commit, for display in the slider.
