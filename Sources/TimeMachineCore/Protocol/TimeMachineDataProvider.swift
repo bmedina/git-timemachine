@@ -1,0 +1,4 @@
+public protocol TimeMachineDataProvider: Sendable {
+    func repositoryRoot(for path: String) async throws -> String
+    func fileContent(at filePath: String, commit: String, in repoPath: String) async throws -> String
+}
