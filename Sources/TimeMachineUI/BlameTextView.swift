@@ -43,6 +43,32 @@ struct BlameLineRow: View {
     }
 }
 
+/// A flattened row for the blame view — either a group separator or a blame line.
+private struct BlameRow: Identifiable {
+    enum Kind {
+        case separator
+        case line(BlameLine, isGroupStart: Bool, groupId: Int)
+    }
+    let id: Int  // negative for separators, positive (line.id) for lines
+    let kind: Kind
+
+    static func flatten(_ groups: [BlameGroup]) -> [BlameRow] {
+        var rows: [BlameRow] = []
+        for group in groups {
+            if group.id > 0 {
+                rows.append(BlameRow(id: -(group.id), kind: .separator))
+            }
+            for (index, line) in group.lines.enumerated() {
+                rows.append(BlameRow(
+                    id: line.id,
+                    kind: .line(line, isGroupStart: index == 0, groupId: group.id)
+                ))
+            }
+        }
+        return rows
+    }
+}
+
 struct BlameTextView: View {
     let blame: BlameResult
     let font: Font
@@ -52,22 +78,24 @@ struct BlameTextView: View {
     let onScrollComplete: () -> Void
 
     var body: some View {
+        let rows = BlameRow.flatten(blame.groups)
+        let dateRange = blame.dateRange
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(blame.groups) { group in
-                        if group.id > 0 {
+                    ForEach(rows) { row in
+                        switch row.kind {
+                        case .separator:
                             Rectangle()
                                 .fill(Color(nsColor: .separatorColor))
                                 .frame(height: 1)
-                        }
-                        ForEach(Array(group.lines.enumerated()), id: \.element.id) { index, line in
+                        case let .line(line, isGroupStart, groupId):
                             BlameLineRow(
                                 line: line,
-                                isGroupStart: index == 0,
-                                dateRange: blame.dateRange,
+                                isGroupStart: isGroupStart,
+                                dateRange: dateRange,
                                 font: font,
-                                isSelected: group.id == selectedGroupId,
+                                isSelected: groupId == selectedGroupId,
                                 onTap: { onLineTap(line) }
                             )
                             .id(line.id)
