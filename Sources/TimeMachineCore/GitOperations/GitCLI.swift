@@ -31,6 +31,27 @@ public actor GitCLI: TimeMachineDataProvider {
         return parser.parse(output, commitHash: commitHash, filePath: filePath)
     }
 
+    public func fileHistory(for filePath: String, in repoPath: String) async throws -> FileHistory {
+        let format = "%x00COMMIT%x00%H%x00%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct%x00%P%x00%s"
+        let output = try await run(
+            ["git", "log", "--follow", "--format=\(format)", "--name-status", "--", filePath],
+            workingDirectory: repoPath
+        )
+        guard !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw GitTimeMachineError.fileNotInHistory(path: filePath)
+        }
+        let parser = LogParser()
+        return parser.parse(output, currentFilePath: filePath)
+    }
+
+    public func gitVersion() async throws -> String {
+        let output = try await run(
+            ["git", "--version"],
+            workingDirectory: "/"
+        )
+        return output.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     func run(_ arguments: [String], workingDirectory: String) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()

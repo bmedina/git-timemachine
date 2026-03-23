@@ -28,7 +28,7 @@ struct GitTimeMachineCommand: ParsableCommand {
             throw GitTimeMachineError.fileNotFound(path: absPath)
         }
 
-        // Find repo root synchronously before launching UI
+        // Find repo root and check git version synchronously before launching UI
         let dirPath = (absPath as NSString).deletingLastPathComponent
         let gitCLI = GitCLI()
         var repoRoot: String = ""
@@ -37,6 +37,9 @@ struct GitTimeMachineCommand: ParsableCommand {
         let semaphore = DispatchSemaphore(value: 0)
         Task {
             do {
+                // Check git version (require 2.20+)
+                let versionStr = try await gitCLI.gitVersion()
+                try Self.checkGitVersion(versionStr)
                 repoRoot = try await gitCLI.repositoryRoot(for: dirPath)
             } catch {
                 gitError = error
@@ -73,6 +76,27 @@ struct GitTimeMachineCommand: ParsableCommand {
         app.delegate = delegate
         app.activate(ignoringOtherApps: true)
         app.run()
+    }
+}
+
+extension GitTimeMachineCommand {
+    /// Parses "git version X.Y.Z" and checks >= 2.20
+    static func checkGitVersion(_ versionOutput: String) throws {
+        // e.g. "git version 2.39.3 (Apple Git-146)"
+        let parts = versionOutput.split(separator: " ")
+        guard parts.count >= 3 else {
+            throw GitTimeMachineError.gitVersionTooOld(found: versionOutput, minimum: "2.20")
+        }
+        let versionStr = String(parts[2])
+        let components = versionStr.split(separator: ".").compactMap { Int($0) }
+        guard components.count >= 2 else {
+            throw GitTimeMachineError.gitVersionTooOld(found: versionStr, minimum: "2.20")
+        }
+        let major = components[0]
+        let minor = components[1]
+        guard major > 2 || (major == 2 && minor >= 20) else {
+            throw GitTimeMachineError.gitVersionTooOld(found: versionStr, minimum: "2.20")
+        }
     }
 }
 

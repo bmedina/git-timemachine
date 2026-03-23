@@ -16,11 +16,26 @@ public struct TimeMachineView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            if viewModel.isLoading {
+            if let history = viewModel.history {
+                CommitSlider(
+                    currentIndex: $viewModel.currentIndex,
+                    maxIndex: history.sliderMaxIndex,
+                    commitSummary: viewModel.currentCommit?.summary ?? "",
+                    commitDate: viewModel.currentCommitDate,
+                    onChange: { index in
+                        Task {
+                            await viewModel.selectCommit(atIndex: index)
+                        }
+                    }
+                )
+                Divider()
+            }
+
+            if viewModel.isLoading && viewModel.blame == nil {
                 Spacer()
                 ProgressView("Loading…")
                 Spacer()
-            } else if let error = viewModel.error {
+            } else if let error = viewModel.error, viewModel.blame == nil {
                 Spacer()
                 Text(error)
                     .foregroundStyle(.red)
@@ -33,7 +48,7 @@ public struct TimeMachineView: View {
         .frame(minWidth: 800, minHeight: 600)
         .navigationTitle(viewModel.fileName)
         .task {
-            await viewModel.loadBlame()
+            await viewModel.loadHistory()
         }
     }
 }
