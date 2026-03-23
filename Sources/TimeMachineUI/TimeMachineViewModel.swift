@@ -9,6 +9,7 @@ public final class TimeMachineViewModel {
     public var blame: BlameResult?
     public var currentCommit: Commit?
     public var isLoading: Bool = false
+    public var isBlameLoading: Bool = false
     public var error: String?
     public var fileName: String = ""
 
@@ -18,6 +19,7 @@ public final class TimeMachineViewModel {
     let relativePath: String
 
     private var blameTask: Task<Void, Never>?
+    private var debounceTask: Task<Void, Never>?
 
     public init(provider: TimeMachineDataProvider, filePath: String, repoRoot: String) {
         self.provider = provider
@@ -43,20 +45,41 @@ public final class TimeMachineViewModel {
             // Start at newest commit
             let maxIdx = hist.sliderMaxIndex
             currentIndex = Double(maxIdx)
-            await selectCommit(atIndex: maxIdx)
+            await loadBlame(forIndex: maxIdx)
         } catch {
             self.error = error.localizedDescription
         }
         isLoading = false
     }
 
-    public func selectCommit(atIndex index: Int) async {
+    /// Called when the slider moves. Debounces rapid changes to avoid
+    /// spawning a git process for every intermediate slider position.
+    public func sliderChanged(to index: Int) {
         guard let history else { return }
         let entry = history.entry(atSliderIndex: index)
         currentCommit = entry.commit
         fileName = (entry.filePath as NSString).lastPathComponent
 
-        // Cancel any in-flight blame load
+        // Cancel any pending debounce and in-flight blame load
+        debounceTask?.cancel()
+        blameTask?.cancel()
+
+        debounceTask = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            await loadBlame(forIndex: index)
+        }
+    }
+
+    private func loadBlame(forIndex index: Int) async {
+        guard let history else { return }
+        let entry = history.entry(atSliderIndex: index)
+
+        // Clear stale blame so the view shows a loading indicator
+        blame = nil
+        isBlameLoading = true
+        error = nil
+
         blameTask?.cancel()
 
         blameTask = Task {
@@ -73,6 +96,7 @@ public final class TimeMachineViewModel {
                 self.blame = nil
                 self.error = error.localizedDescription
             }
+            self.isBlameLoading = false
         }
         await blameTask?.value
     }

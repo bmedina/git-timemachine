@@ -23,19 +23,17 @@ public struct TimeMachineView: View {
                     commitSummary: viewModel.currentCommit?.summary ?? "",
                     commitDate: viewModel.currentCommitDate,
                     onChange: { index in
-                        Task {
-                            await viewModel.selectCommit(atIndex: index)
-                        }
+                        viewModel.sliderChanged(to: index)
                     }
                 )
                 Divider()
             }
 
-            if viewModel.isLoading && viewModel.blame == nil {
+            if viewModel.isLoading || viewModel.isBlameLoading {
                 Spacer()
                 ProgressView("Loading…")
                 Spacer()
-            } else if let error = viewModel.error, viewModel.blame == nil {
+            } else if let error = viewModel.error {
                 Spacer()
                 Text(error)
                     .foregroundStyle(.red)
