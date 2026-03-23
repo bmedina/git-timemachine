@@ -34,6 +34,38 @@ private extension View {
     }
 }
 
+/// Subtle progress bar showing background preload status.
+private struct PreloadProgressView: View {
+    let completed: Int
+    let total: Int
+
+    private var fraction: Double {
+        guard total > 0 else { return 0 }
+        return Double(completed) / Double(total)
+    }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor).opacity(0.3))
+                    Rectangle()
+                        .fill(Color.accentColor.opacity(0.5))
+                        .frame(width: geo.size.width * fraction)
+                        .animation(.linear(duration: 0.2), value: fraction)
+                }
+            }
+            .frame(height: 2)
+            Text("Caching history: \(completed)/\(total)")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 4)
+    }
+}
+
 public struct TimeMachineView: View {
     @State private var viewModel: TimeMachineViewModel
     @State private var detailHeight: CGFloat = 100
@@ -60,6 +92,12 @@ public struct TimeMachineView: View {
                         viewModel.sliderChanged(to: index)
                     }
                 )
+                if viewModel.isPreloading {
+                    PreloadProgressView(
+                        completed: viewModel.preloadCompleted,
+                        total: viewModel.preloadTotal
+                    )
+                }
                 Divider()
             }
 

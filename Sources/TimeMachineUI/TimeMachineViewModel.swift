@@ -31,6 +31,11 @@ public final class TimeMachineViewModel {
     public var detailCommit: Commit?
     private var detailTask: Task<Void, Never>?
 
+    // Preload progress
+    public var preloadTotal: Int = 0
+    public var preloadCompleted: Int = 0
+    public var isPreloading: Bool = false
+
     /// The SHA that should be shown in the detail panel.
     private var detailCommitHash: String? {
         if let anchor = selectionAnchor, blame != nil {
@@ -43,9 +48,11 @@ public final class TimeMachineViewModel {
     let filePath: String
     let repoRoot: String
     let relativePath: String
+    private let cache = BlameCache()
 
     private var blameTask: Task<Void, Never>?
     private var debounceTask: Task<Void, Never>?
+    private var preloadTask: Task<Void, Never>?
 
     public init(provider: TimeMachineDataProvider, filePath: String, repoRoot: String) {
         self.provider = provider
@@ -76,6 +83,7 @@ public final class TimeMachineViewModel {
             fileName = (entry.filePath as NSString).lastPathComponent
             loadDetailCommit()
             await loadBlame(forIndex: maxIdx)
+            startPreloading(history: hist)
         } catch {
             self.error = error.localizedDescription
         }
@@ -111,6 +119,16 @@ public final class TimeMachineViewModel {
         guard let history else { return }
         let entry = history.entry(atSliderIndex: index)
 
+        // Check cache first
+        if let cached = await cache.get(commitHash: entry.commit.id, filePath: entry.filePath) {
+            blame = cached
+            staleBlame = nil
+            isBlameLoading = false
+            resolveSelection(in: cached)
+            loadDetailCommit()
+            return
+        }
+
         // Preserve old blame as a faded visual placeholder; clear the real one
         staleBlame = blame
         blame = nil
@@ -127,6 +145,7 @@ public final class TimeMachineViewModel {
                     in: repoRoot
                 )
                 guard !Task.isCancelled else { return }
+                await cache.set(result, commitHash: entry.commit.id, filePath: entry.filePath)
                 self.blame = result
                 self.staleBlame = nil
                 self.resolveSelection(in: result)
@@ -140,6 +159,45 @@ public final class TimeMachineViewModel {
             self.isBlameLoading = false
         }
         await blameTask?.value
+    }
+
+    // MARK: - Preloading
+
+    /// Eagerly preloads blame for all commits in the background.
+    private func startPreloading(history: FileHistory) {
+        preloadTask?.cancel()
+
+        let total = history.entries.count
+        preloadTotal = total
+        preloadCompleted = 0
+        isPreloading = true
+
+        preloadTask = Task {
+            // Preload from newest to oldest (user is most likely to scrub near current position)
+            for sliderIndex in stride(from: history.sliderMaxIndex, through: 0, by: -1) {
+                guard !Task.isCancelled else { break }
+                let entry = history.entry(atSliderIndex: sliderIndex)
+
+                // Skip if already cached
+                if await cache.get(commitHash: entry.commit.id, filePath: entry.filePath) != nil {
+                    self.preloadCompleted += 1
+                    continue
+                }
+
+                // Load and cache, silently ignore errors
+                if let result = try? await provider.blame(
+                    for: entry.filePath,
+                    at: entry.commit.id,
+                    in: repoRoot
+                ) {
+                    guard !Task.isCancelled else { break }
+                    await cache.set(result, commitHash: entry.commit.id, filePath: entry.filePath)
+                }
+                guard !Task.isCancelled else { break }
+                self.preloadCompleted += 1
+            }
+            self.isPreloading = false
+        }
     }
 
     /// Called when a blame line is tapped. Sets the selection anchor.
