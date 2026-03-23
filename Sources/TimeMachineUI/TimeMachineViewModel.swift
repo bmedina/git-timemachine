@@ -181,6 +181,8 @@ public final class TimeMachineViewModel {
             })?.id
             selectionMissing = false
         } else {
+            // Line doesn't exist at this commit — clear selection entirely
+            selectionAnchor = nil
             selectedDisplayLine = nil
             selectedGroupId = nil
             selectionMissing = true
