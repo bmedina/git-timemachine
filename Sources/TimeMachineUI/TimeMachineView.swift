@@ -68,6 +68,7 @@ public struct TimeMachineView: View {
                     BlameTextView(
                         blame: blame,
                         font: fontConfig.font,
+                        selectedGroupId: viewModel.selectedGroupId,
                         selectedDisplayLine: viewModel.selectedDisplayLine,
                         onLineTap: { line in viewModel.selectLine(line) }
                     )
@@ -77,6 +78,7 @@ public struct TimeMachineView: View {
                             BlameTextView(
                                 blame: stale,
                                 font: fontConfig.font,
+                                selectedGroupId: nil,
                                 selectedDisplayLine: nil,
                                 onLineTap: { _ in }
                             )

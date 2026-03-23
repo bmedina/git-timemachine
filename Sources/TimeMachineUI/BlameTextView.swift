@@ -29,7 +29,6 @@ struct BlameLineRow: View {
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 4)
@@ -47,6 +46,7 @@ struct BlameLineRow: View {
 struct BlameTextView: View {
     let blame: BlameResult
     let font: Font
+    let selectedGroupId: Int?
     let selectedDisplayLine: Int?
     let onLineTap: (BlameLine) -> Void
 
@@ -61,7 +61,7 @@ struct BlameTextView: View {
                                 isGroupStart: index == 0,
                                 dateRange: blame.dateRange,
                                 font: font,
-                                isSelected: line.id == selectedDisplayLine,
+                                isSelected: group.id == selectedGroupId,
                                 onTap: { onLineTap(line) }
                             )
                             .id(line.id)

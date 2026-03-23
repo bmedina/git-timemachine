@@ -23,6 +23,7 @@ public final class TimeMachineViewModel {
     // Selection state
     public var selectionAnchor: SelectionAnchor?
     public var selectedDisplayLine: Int?
+    public var selectedGroupId: Int?
     public var selectionMissing: Bool = false
 
     /// The commit shown in the detail panel (with full message body).
@@ -145,19 +146,29 @@ public final class TimeMachineViewModel {
             // Tapping same line deselects
             selectionAnchor = nil
             selectedDisplayLine = nil
+            selectedGroupId = nil
             selectionMissing = false
         } else {
             selectionAnchor = anchor
             selectedDisplayLine = line.id
+            selectedGroupId = findGroupId(forLine: line)
             selectionMissing = false
         }
         loadDetailCommit()
+    }
+
+    /// Find the group ID containing the given line.
+    private func findGroupId(forLine line: BlameLine) -> Int? {
+        blame?.groups.first(where: { group in
+            group.lines.contains(where: { $0.id == line.id })
+        })?.id
     }
 
     /// After loading new blame, resolve the selection anchor to a display line.
     private func resolveSelection(in result: BlameResult) {
         guard let anchor = selectionAnchor else {
             selectedDisplayLine = nil
+            selectedGroupId = nil
             selectionMissing = false
             return
         }
@@ -165,9 +176,13 @@ public final class TimeMachineViewModel {
             $0.commitHash == anchor.commitHash && $0.originalLineNumber == anchor.originalLineNumber
         }) {
             selectedDisplayLine = match.id
+            selectedGroupId = result.groups.first(where: { group in
+                group.lines.contains(where: { $0.id == match.id })
+            })?.id
             selectionMissing = false
         } else {
             selectedDisplayLine = nil
+            selectedGroupId = nil
             selectionMissing = true
         }
     }
