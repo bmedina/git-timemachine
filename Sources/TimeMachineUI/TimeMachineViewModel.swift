@@ -65,6 +65,9 @@ public final class TimeMachineViewModel {
             // Start at newest commit
             let maxIdx = hist.sliderMaxIndex
             currentIndex = Double(maxIdx)
+            let entry = hist.entry(atSliderIndex: maxIdx)
+            currentCommit = entry.commit
+            fileName = (entry.filePath as NSString).lastPathComponent
             await loadBlame(forIndex: maxIdx)
         } catch {
             self.error = error.localizedDescription
