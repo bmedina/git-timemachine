@@ -3,13 +3,15 @@ import TimeMachineCore
 
 public struct TimeMachineView: View {
     @State private var viewModel: TimeMachineViewModel
+    private let fontConfig: FontConfig
 
-    public init(provider: TimeMachineDataProvider, filePath: String, repoRoot: String) {
+    public init(provider: TimeMachineDataProvider, filePath: String, repoRoot: String, fontConfig: FontConfig = FontConfig()) {
         _viewModel = State(initialValue: TimeMachineViewModel(
             provider: provider,
             filePath: filePath,
             repoRoot: repoRoot
         ))
+        self.fontConfig = fontConfig
     }
 
     public var body: some View {
@@ -27,7 +29,7 @@ public struct TimeMachineView: View {
             } else {
                 ScrollView([.horizontal, .vertical]) {
                     Text(viewModel.fileContent)
-                        .font(.system(.body, design: .monospaced))
+                        .font(fontConfig.font)
                         .textSelection(.enabled)
                         .padding(8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
