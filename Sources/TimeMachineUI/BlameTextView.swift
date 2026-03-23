@@ -105,14 +105,14 @@ struct BlameTextView: View {
             }
             .onAppear {
                 if let lineId = scrollToLine {
-                    proxy.scrollTo(lineId, anchor: .center)
+                    proxy.scrollTo(lineId, anchor: nil)
                     onScrollComplete()
                 }
             }
             .onChange(of: scrollToLine) { _, newValue in
                 if let lineId = newValue {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        proxy.scrollTo(lineId, anchor: .center)
+                        proxy.scrollTo(lineId, anchor: nil)
                     }
                     onScrollComplete()
                 }
