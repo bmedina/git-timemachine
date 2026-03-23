@@ -91,6 +91,11 @@ public final class TimeMachineViewModel {
         fileName = (entry.filePath as NSString).lastPathComponent
         loadDetailCommit()
 
+        // Clear visual selection immediately; anchor persists for resolution in new blame
+        selectedDisplayLine = nil
+        selectedGroupId = nil
+        selectionMissing = false
+
         // Cancel any pending debounce and in-flight blame load
         debounceTask?.cancel()
         blameTask?.cancel()
@@ -143,8 +148,9 @@ public final class TimeMachineViewModel {
             commitHash: line.commitHash,
             originalLineNumber: line.originalLineNumber
         )
-        if selectionAnchor == anchor {
-            // Tapping same line deselects
+        let tappedGroupId = findGroupId(forLine: line)
+        if selectedGroupId != nil && tappedGroupId == selectedGroupId {
+            // Tapping any line in the selected group deselects
             selectionAnchor = nil
             selectedDisplayLine = nil
             selectedGroupId = nil
