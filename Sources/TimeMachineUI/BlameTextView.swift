@@ -4,6 +4,7 @@ import TimeMachineCore
 struct BlameLineRow: View {
     let line: BlameLine
     let isGroupStart: Bool
+    let showSeparator: Bool
     let dateRange: ClosedRange<Date>
     let font: Font
     let isSelected: Bool
@@ -38,30 +39,36 @@ struct BlameLineRow: View {
                 ? Color.accentColor.opacity(0.25)
                 : ColorMapping.backgroundColor(for: line.authorDate, in: dateRange)
         )
+        .overlay(alignment: .top) {
+            if showSeparator {
+                Rectangle()
+                    .fill(Color(nsColor: .separatorColor))
+                    .frame(height: 1)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
     }
 }
 
-/// A flattened row for the blame view — either a group separator or a blame line.
+/// A flattened row for the blame view.
 private struct BlameRow: Identifiable {
-    enum Kind {
-        case separator
-        case line(BlameLine, isGroupStart: Bool, groupId: Int)
-    }
-    let id: Int  // negative for separators, positive (line.id) for lines
-    let kind: Kind
+    let id: Int  // line.id (1-based line number)
+    let line: BlameLine
+    let isGroupStart: Bool
+    let showSeparator: Bool
+    let groupId: Int
 
     static func flatten(_ groups: [BlameGroup]) -> [BlameRow] {
         var rows: [BlameRow] = []
         for group in groups {
-            if group.id > 0 {
-                rows.append(BlameRow(id: -(group.id), kind: .separator))
-            }
             for (index, line) in group.lines.enumerated() {
                 rows.append(BlameRow(
                     id: line.id,
-                    kind: .line(line, isGroupStart: index == 0, groupId: group.id)
+                    line: line,
+                    isGroupStart: index == 0,
+                    showSeparator: index == 0 && group.id > 0,
+                    groupId: group.id
                 ))
             }
         }
@@ -84,22 +91,16 @@ struct BlameTextView: View {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { row in
-                        switch row.kind {
-                        case .separator:
-                            Rectangle()
-                                .fill(Color(nsColor: .separatorColor))
-                                .frame(height: 1)
-                        case let .line(line, isGroupStart, groupId):
-                            BlameLineRow(
-                                line: line,
-                                isGroupStart: isGroupStart,
-                                dateRange: dateRange,
-                                font: font,
-                                isSelected: groupId == selectedGroupId,
-                                onTap: { onLineTap(line) }
-                            )
-                            .id(line.id)
-                        }
+                        BlameLineRow(
+                            line: row.line,
+                            isGroupStart: row.isGroupStart,
+                            showSeparator: row.showSeparator,
+                            dateRange: dateRange,
+                            font: font,
+                            isSelected: row.groupId == selectedGroupId,
+                            onTap: { onLineTap(row.line) }
+                        )
+                        .id(row.id)
                     }
                 }
             }
