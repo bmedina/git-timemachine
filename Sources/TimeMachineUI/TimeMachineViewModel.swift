@@ -99,9 +99,6 @@ public final class TimeMachineViewModel {
         fileName = (entry.filePath as NSString).lastPathComponent
         loadDetailCommit()
 
-        // Clear visual selection immediately; anchor persists for resolution in new blame
-        selectedDisplayLine = nil
-        selectedGroupId = nil
         selectionMissing = false
 
         // Cancel any pending debounce and in-flight blame load
@@ -121,15 +118,17 @@ public final class TimeMachineViewModel {
 
         // Check cache first
         if let cached = await cache.get(commitHash: entry.commit.id, filePath: entry.filePath) {
+            resolveSelection(in: cached)
             blame = cached
             staleBlame = nil
             isBlameLoading = false
-            resolveSelection(in: cached)
             loadDetailCommit()
             return
         }
 
         // Preserve old blame as a faded visual placeholder; clear the real one
+        selectedDisplayLine = nil
+        selectedGroupId = nil
         staleBlame = blame
         blame = nil
         isBlameLoading = true
@@ -146,9 +145,9 @@ public final class TimeMachineViewModel {
                 )
                 guard !Task.isCancelled else { return }
                 await cache.set(result, commitHash: entry.commit.id, filePath: entry.filePath)
+                self.resolveSelection(in: result)
                 self.blame = result
                 self.staleBlame = nil
-                self.resolveSelection(in: result)
                 self.loadDetailCommit()
             } catch {
                 guard !Task.isCancelled else { return }
