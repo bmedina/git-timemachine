@@ -12,34 +12,35 @@ struct CommitDetailView: View {
     }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
-                Label(commit.shortHash, systemImage: "number")
-                    .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(.secondary)
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 12) {
+                    Label(commit.shortHash, systemImage: "number")
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(.secondary)
 
-                Label(commit.author, systemImage: "person")
-                    .foregroundStyle(.secondary)
+                    Label(commit.author, systemImage: "person")
+                        .foregroundStyle(.secondary)
 
-                Label(Self.dateFormatter.string(from: commit.authorDate), systemImage: "calendar")
-                    .foregroundStyle(.secondary)
+                    Label(Self.dateFormatter.string(from: commit.authorDate), systemImage: "calendar")
+                        .foregroundStyle(.secondary)
 
-                Spacer()
+                    Spacer()
+                }
+
+                Text(commit.summary)
+                    .font(.headline)
+
+                if !commit.body.isEmpty {
+                    Text(commit.body)
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
             }
-
-            Text(commit.summary)
-                .font(.headline)
-                .lineLimit(2)
-
-            if !commit.body.isEmpty {
-                Text(commit.body)
-                    .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(6)
-                    .textSelection(.enabled)
-            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: 120, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

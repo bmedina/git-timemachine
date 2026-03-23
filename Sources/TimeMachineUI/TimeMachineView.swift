@@ -1,8 +1,42 @@
 import SwiftUI
 import TimeMachineCore
 
+/// A draggable horizontal divider for resizing the detail panel.
+private struct DetailDivider: View {
+    @Binding var height: CGFloat
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(height: 1)
+            .overlay(
+                Rectangle()
+                    .fill(Color.clear)
+                    .frame(height: 8)
+                    .cursor(.resizeUpDown)
+                    .gesture(
+                        DragGesture()
+                            .onChanged { value in
+                                let newHeight = height - value.translation.height
+                                height = max(60, min(400, newHeight))
+                            }
+                    )
+            )
+    }
+}
+
+private extension View {
+    func cursor(_ cursor: NSCursor) -> some View {
+        onHover { inside in
+            if inside { cursor.push() }
+            else { NSCursor.pop() }
+        }
+    }
+}
+
 public struct TimeMachineView: View {
     @State private var viewModel: TimeMachineViewModel
+    @State private var detailHeight: CGFloat = 100
     private let fontConfig: FontConfig
 
     public init(provider: TimeMachineDataProvider, filePath: String, repoRoot: String, fontConfig: FontConfig = FontConfig()) {
@@ -29,49 +63,52 @@ public struct TimeMachineView: View {
                 Divider()
             }
 
-            if let blame = viewModel.blame {
-                BlameTextView(
-                    blame: blame,
-                    font: fontConfig.font,
-                    selectedDisplayLine: viewModel.selectedDisplayLine,
-                    onLineTap: { line in viewModel.selectLine(line) }
-                )
-            } else if viewModel.isLoading || viewModel.isBlameLoading {
-                ZStack {
-                    if let stale = viewModel.staleBlame {
-                        BlameTextView(
-                            blame: stale,
-                            font: fontConfig.font,
-                            selectedDisplayLine: nil,
-                            onLineTap: { _ in }
-                        )
-                        .opacity(0.3)
+            VStack(spacing: 0) {
+                if let blame = viewModel.blame {
+                    BlameTextView(
+                        blame: blame,
+                        font: fontConfig.font,
+                        selectedDisplayLine: viewModel.selectedDisplayLine,
+                        onLineTap: { line in viewModel.selectLine(line) }
+                    )
+                } else if viewModel.isLoading || viewModel.isBlameLoading {
+                    ZStack {
+                        if let stale = viewModel.staleBlame {
+                            BlameTextView(
+                                blame: stale,
+                                font: fontConfig.font,
+                                selectedDisplayLine: nil,
+                                onLineTap: { _ in }
+                            )
+                            .opacity(0.3)
+                        }
+                        ProgressView("Loading…")
                     }
-                    ProgressView("Loading…")
+                } else if let error = viewModel.error {
+                    Spacer()
+                    Text(error)
+                        .foregroundStyle(.red)
+                        .padding()
+                    Spacer()
                 }
-            } else if let error = viewModel.error {
-                Spacer()
-                Text(error)
-                    .foregroundStyle(.red)
-                    .padding()
-                Spacer()
-            }
 
-            if viewModel.selectionMissing {
-                HStack(spacing: 4) {
-                    Image(systemName: "info.circle")
-                    Text("Selected line is not present at this commit")
+                if viewModel.selectionMissing {
+                    HStack(spacing: 4) {
+                        Image(systemName: "info.circle")
+                        Text("Selected line is not present at this commit")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.vertical, 4)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, alignment: .center)
             }
 
             if let commit = viewModel.detailCommit {
-                Divider()
+                DetailDivider(height: $detailHeight)
                 CommitDetailView(commit: commit)
+                    .frame(height: detailHeight)
             }
         }
         .frame(minWidth: 800, minHeight: 600)
