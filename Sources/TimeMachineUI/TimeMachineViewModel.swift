@@ -7,6 +7,7 @@ public final class TimeMachineViewModel {
     public var history: FileHistory?
     public var currentIndex: Double = 0
     public var blame: BlameResult?
+    public var staleBlame: BlameResult?
     public var currentCommit: Commit?
     public var isLoading: Bool = false
     public var isBlameLoading: Bool = false
@@ -75,7 +76,8 @@ public final class TimeMachineViewModel {
         guard let history else { return }
         let entry = history.entry(atSliderIndex: index)
 
-        // Clear stale blame so the view shows a loading indicator
+        // Preserve old blame as a faded visual placeholder; clear the real one
+        staleBlame = blame
         blame = nil
         isBlameLoading = true
         error = nil
@@ -91,9 +93,11 @@ public final class TimeMachineViewModel {
                 )
                 guard !Task.isCancelled else { return }
                 self.blame = result
+                self.staleBlame = nil
             } catch {
                 guard !Task.isCancelled else { return }
                 self.blame = nil
+                self.staleBlame = nil
                 self.error = error.localizedDescription
             }
             self.isBlameLoading = false

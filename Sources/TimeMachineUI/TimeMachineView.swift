@@ -29,18 +29,22 @@ public struct TimeMachineView: View {
                 Divider()
             }
 
-            if viewModel.isLoading || viewModel.isBlameLoading {
-                Spacer()
-                ProgressView("Loading…")
-                Spacer()
+            if let blame = viewModel.blame {
+                BlameTextView(blame: blame, font: fontConfig.font)
+            } else if viewModel.isLoading || viewModel.isBlameLoading {
+                ZStack {
+                    if let stale = viewModel.staleBlame {
+                        BlameTextView(blame: stale, font: fontConfig.font)
+                            .opacity(0.3)
+                    }
+                    ProgressView("Loading…")
+                }
             } else if let error = viewModel.error {
                 Spacer()
                 Text(error)
                     .foregroundStyle(.red)
                     .padding()
                 Spacer()
-            } else if let blame = viewModel.blame {
-                BlameTextView(blame: blame, font: fontConfig.font)
             }
         }
         .frame(minWidth: 800, minHeight: 600)
