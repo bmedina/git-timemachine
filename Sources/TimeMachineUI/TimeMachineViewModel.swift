@@ -25,6 +25,7 @@ public final class TimeMachineViewModel {
     public var selectedDisplayLine: Int?
     public var selectedGroupId: Int?
     public var selectionMissing: Bool = false
+    public var shouldScrollToSelection: Bool = false
 
     /// The commit shown in the detail panel (with full message body).
     public var detailCommit: Commit?
@@ -180,6 +181,7 @@ public final class TimeMachineViewModel {
                 group.lines.contains(where: { $0.id == match.id })
             })?.id
             selectionMissing = false
+            shouldScrollToSelection = true
         } else {
             // Line doesn't exist at this commit — clear selection entirely
             selectionAnchor = nil

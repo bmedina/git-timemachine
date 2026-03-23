@@ -47,8 +47,9 @@ struct BlameTextView: View {
     let blame: BlameResult
     let font: Font
     let selectedGroupId: Int?
-    let selectedDisplayLine: Int?
+    let scrollToLine: Int?
     let onLineTap: (BlameLine) -> Void
+    let onScrollComplete: () -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -69,11 +70,18 @@ struct BlameTextView: View {
                     }
                 }
             }
-            .onChange(of: selectedDisplayLine) { _, newValue in
+            .onAppear {
+                if let lineId = scrollToLine {
+                    proxy.scrollTo(lineId, anchor: .center)
+                    onScrollComplete()
+                }
+            }
+            .onChange(of: scrollToLine) { _, newValue in
                 if let lineId = newValue {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         proxy.scrollTo(lineId, anchor: .center)
                     }
+                    onScrollComplete()
                 }
             }
         }

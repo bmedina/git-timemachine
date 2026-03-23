@@ -69,8 +69,9 @@ public struct TimeMachineView: View {
                         blame: blame,
                         font: fontConfig.font,
                         selectedGroupId: viewModel.selectedGroupId,
-                        selectedDisplayLine: viewModel.selectedDisplayLine,
-                        onLineTap: { line in viewModel.selectLine(line) }
+                        scrollToLine: viewModel.shouldScrollToSelection ? viewModel.selectedDisplayLine : nil,
+                        onLineTap: { line in viewModel.selectLine(line) },
+                        onScrollComplete: { viewModel.shouldScrollToSelection = false }
                     )
                 } else if viewModel.isLoading || viewModel.isBlameLoading {
                     ZStack {
@@ -79,8 +80,9 @@ public struct TimeMachineView: View {
                                 blame: stale,
                                 font: fontConfig.font,
                                 selectedGroupId: nil,
-                                selectedDisplayLine: nil,
-                                onLineTap: { _ in }
+                                scrollToLine: nil,
+                                onLineTap: { _ in },
+                                onScrollComplete: {}
                             )
                             .opacity(0.3)
                         }
