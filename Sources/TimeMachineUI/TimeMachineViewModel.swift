@@ -25,12 +25,16 @@ public final class TimeMachineViewModel {
     public var selectedDisplayLine: Int?
     public var selectionMissing: Bool = false
 
-    /// The commit to show in the detail panel: selected line's commit, or slider's current commit.
-    public var detailCommit: Commit? {
-        if let anchor = selectionAnchor, let blame {
-            return blame.commits[anchor.commitHash]
+    /// The commit shown in the detail panel (with full message body).
+    public var detailCommit: Commit?
+    private var detailTask: Task<Void, Never>?
+
+    /// The SHA that should be shown in the detail panel.
+    private var detailCommitHash: String? {
+        if let anchor = selectionAnchor, blame != nil {
+            return anchor.commitHash
         }
-        return currentCommit
+        return currentCommit?.id
     }
 
     let provider: TimeMachineDataProvider
@@ -68,6 +72,7 @@ public final class TimeMachineViewModel {
             let entry = hist.entry(atSliderIndex: maxIdx)
             currentCommit = entry.commit
             fileName = (entry.filePath as NSString).lastPathComponent
+            loadDetailCommit()
             await loadBlame(forIndex: maxIdx)
         } catch {
             self.error = error.localizedDescription
@@ -82,6 +87,7 @@ public final class TimeMachineViewModel {
         let entry = history.entry(atSliderIndex: index)
         currentCommit = entry.commit
         fileName = (entry.filePath as NSString).lastPathComponent
+        loadDetailCommit()
 
         // Cancel any pending debounce and in-flight blame load
         debounceTask?.cancel()
@@ -117,6 +123,7 @@ public final class TimeMachineViewModel {
                 self.blame = result
                 self.staleBlame = nil
                 self.resolveSelection(in: result)
+                self.loadDetailCommit()
             } catch {
                 guard !Task.isCancelled else { return }
                 self.blame = nil
@@ -144,6 +151,7 @@ public final class TimeMachineViewModel {
             selectedDisplayLine = line.id
             selectionMissing = false
         }
+        loadDetailCommit()
     }
 
     /// After loading new blame, resolve the selection anchor to a display line.
@@ -161,6 +169,33 @@ public final class TimeMachineViewModel {
         } else {
             selectedDisplayLine = nil
             selectionMissing = true
+        }
+    }
+
+    /// Fetch full commit detail (including body) for the detail panel.
+    private func loadDetailCommit() {
+        guard let sha = detailCommitHash else {
+            detailCommit = nil
+            return
+        }
+        // Skip if already showing this commit
+        if detailCommit?.id == sha { return }
+
+        detailTask?.cancel()
+        detailTask = Task {
+            do {
+                let commit = try await provider.commitDetail(for: sha, in: repoRoot)
+                guard !Task.isCancelled else { return }
+                self.detailCommit = commit
+            } catch {
+                guard !Task.isCancelled else { return }
+                // Fall back to the summary-only commit from blame/history
+                if let anchor = selectionAnchor, let blame {
+                    self.detailCommit = blame.commits[anchor.commitHash]
+                } else {
+                    self.detailCommit = currentCommit
+                }
+            }
         }
     }
 

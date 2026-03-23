@@ -44,6 +44,33 @@ public actor GitCLI: TimeMachineDataProvider {
         return parser.parse(output, currentFilePath: filePath)
     }
 
+    public func commitDetail(for commitHash: String, in repoPath: String) async throws -> Commit {
+        let format = "%H%x00%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct%x00%P%x00%s%x00%b"
+        let output = try await run(
+            ["git", "log", "-1", "--format=\(format)", commitHash],
+            workingDirectory: repoPath
+        )
+        let fields = output.components(separatedBy: "\0")
+        guard fields.count >= 10 else {
+            throw GitTimeMachineError.parseError(context: "Failed to parse commit \(commitHash)")
+        }
+        let sha = fields[0]
+        let parents = fields[7]
+        return Commit(
+            id: sha,
+            shortHash: String(sha.prefix(8)),
+            author: fields[1],
+            authorEmail: fields[2],
+            authorDate: Date(timeIntervalSince1970: TimeInterval(fields[3]) ?? 0),
+            committer: fields[4],
+            committerEmail: fields[5],
+            committerDate: Date(timeIntervalSince1970: TimeInterval(fields[6]) ?? 0),
+            summary: fields[8],
+            body: fields[9].trimmingCharacters(in: .whitespacesAndNewlines),
+            parentHashes: parents.isEmpty ? [] : parents.split(separator: " ").map(String.init)
+        )
+    }
+
     public func gitVersion() async throws -> String {
         let output = try await run(
             ["git", "--version"],

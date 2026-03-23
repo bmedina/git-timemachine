@@ -3,5 +3,6 @@ public protocol TimeMachineDataProvider: Sendable {
     func fileContent(at filePath: String, commit: String, in repoPath: String) async throws -> String
     func blame(for filePath: String, at commitHash: String, in repoPath: String) async throws -> BlameResult
     func fileHistory(for filePath: String, in repoPath: String) async throws -> FileHistory
+    func commitDetail(for commitHash: String, in repoPath: String) async throws -> Commit
     func gitVersion() async throws -> String
 }
