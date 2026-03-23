@@ -56,6 +56,11 @@ struct BlameTextView: View {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(blame.groups) { group in
+                        if group.id > 0 {
+                            Rectangle()
+                                .fill(Color(nsColor: .separatorColor))
+                                .frame(height: 1)
+                        }
                         ForEach(Array(group.lines.enumerated()), id: \.element.id) { index, line in
                             BlameLineRow(
                                 line: line,
