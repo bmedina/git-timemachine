@@ -26,20 +26,14 @@ public struct TimeMachineView: View {
                     .foregroundStyle(.red)
                     .padding()
                 Spacer()
-            } else {
-                ScrollView([.horizontal, .vertical]) {
-                    Text(viewModel.fileContent)
-                        .font(fontConfig.font)
-                        .textSelection(.enabled)
-                        .padding(8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }
+            } else if let blame = viewModel.blame {
+                BlameTextView(blame: blame, font: fontConfig.font)
             }
         }
         .frame(minWidth: 800, minHeight: 600)
         .navigationTitle(viewModel.fileName)
         .task {
-            await viewModel.loadContent()
+            await viewModel.loadBlame()
         }
     }
 }

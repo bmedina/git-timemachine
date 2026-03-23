@@ -30,7 +30,8 @@ let package = Package(
         .testTarget(
             name: "TimeMachineCoreTests",
             dependencies: ["TimeMachineCore"],
-            path: "Tests/TimeMachineCoreTests"
+            path: "Tests/TimeMachineCoreTests",
+            exclude: ["Fixtures"]
         ),
     ]
 )

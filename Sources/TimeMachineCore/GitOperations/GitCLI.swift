@@ -22,6 +22,15 @@ public actor GitCLI: TimeMachineDataProvider {
         )
     }
 
+    public func blame(for filePath: String, at commitHash: String, in repoPath: String) async throws -> BlameResult {
+        let output = try await run(
+            ["git", "blame", "--porcelain", commitHash, "--", filePath],
+            workingDirectory: repoPath
+        )
+        let parser = BlameParser()
+        return parser.parse(output, commitHash: commitHash, filePath: filePath)
+    }
+
     func run(_ arguments: [String], workingDirectory: String) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()

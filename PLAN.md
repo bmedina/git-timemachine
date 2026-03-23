@@ -385,5 +385,6 @@ Loading indicator while blame computes.
 - Inline error banner for git failures
 - Window title shows filename + current commit
 - Handle edge cases: empty files, binary files (warning), files with no history
+- Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 
 **Validates:** Feels like a real tool, handles edge cases.

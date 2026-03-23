@@ -3,6 +3,7 @@ import TimeMachineCore
 
 struct BlameLineRow: View {
     let line: BlameLine
+    let isGroupStart: Bool
     let dateRange: ClosedRange<Date>
     let font: Font
 
@@ -10,6 +11,7 @@ struct BlameLineRow: View {
         HStack(spacing: 0) {
             GutterView(
                 lineNumber: line.id,
+                isGroupStart: isGroupStart,
                 date: line.authorDate,
                 author: line.author,
                 font: font
@@ -41,8 +43,15 @@ struct BlameTextView: View {
     var body: some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(blame.lines) { line in
-                    BlameLineRow(line: line, dateRange: blame.dateRange, font: font)
+                ForEach(blame.groups) { group in
+                    ForEach(Array(group.lines.enumerated()), id: \.element.id) { index, line in
+                        BlameLineRow(
+                            line: line,
+                            isGroupStart: index == 0,
+                            dateRange: blame.dateRange,
+                            font: font
+                        )
+                    }
                 }
             }
         }
