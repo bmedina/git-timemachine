@@ -69,6 +69,7 @@ private struct PreloadProgressView: View {
 public struct TimeMachineView: View {
     @State private var viewModel: TimeMachineViewModel
     @State private var detailHeight: CGFloat = 100
+    @FocusState private var isViewFocused: Bool
     private let fontConfig: FontConfig
 
     public init(provider: TimeMachineDataProvider, filePath: String, repoRoot: String, fontConfig: FontConfig = FontConfig()) {
@@ -154,9 +155,21 @@ public struct TimeMachineView: View {
             }
         }
         .frame(minWidth: 800, minHeight: 600)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($isViewFocused)
         .navigationTitle(viewModel.fileName)
+        .onKeyPress(.leftArrow) {
+            viewModel.stepSlider(by: -1)
+            return .handled
+        }
+        .onKeyPress(.rightArrow) {
+            viewModel.stepSlider(by: 1)
+            return .handled
+        }
         .task {
             await viewModel.loadHistory()
+            isViewFocused = true
         }
     }
 }

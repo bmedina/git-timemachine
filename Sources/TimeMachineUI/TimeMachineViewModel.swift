@@ -90,6 +90,15 @@ public final class TimeMachineViewModel {
         isLoading = false
     }
 
+    /// Steps the slider by the given delta (e.g. -1 for left, +1 for right).
+    public func stepSlider(by delta: Int) {
+        guard let history else { return }
+        let newIndex = min(max(0, Int(currentIndex) + delta), history.sliderMaxIndex)
+        guard newIndex != Int(currentIndex) else { return }
+        currentIndex = Double(newIndex)
+        sliderChanged(to: newIndex)
+    }
+
     /// Called when the slider moves. Debounces rapid changes to avoid
     /// spawning a git process for every intermediate slider position.
     public func sliderChanged(to index: Int) {
