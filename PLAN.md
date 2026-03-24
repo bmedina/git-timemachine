@@ -386,9 +386,22 @@ Loading indicator while blame computes.
 **Delivers:** Arrow keys step through commits. Error states handled gracefully. UX polish.
 - DONE: Dark mode support (white text, darker greens?)
 - DONE: App launch shows strange layout temporarily
-- Scrolling: 
+- DONE: Scrolling: 
   - selected group should remain exactly in place, not drift at all
   - *full* commit group should scroll into view, not just one line at the boundary
+- Performance on large commit counts (e.g. photoshop/sources/UFeatureManager.cpp):
+  - **Bug: pipe buffer deadlock in `GitCLI.run()`** — `readDataToEndOfFile()` is called only
+    in `terminationHandler`, which fires after the process exits. But `git log --follow` for
+    files with 3K+ commits outputs ~750KB+, exceeding the ~64KB macOS pipe buffer. The process
+    blocks waiting to write; the termination handler never fires; the app hangs at the loading
+    screen indefinitely. Fix: use `readabilityHandler` to drain the pipe continuously while the
+    process runs, then read any remaining bytes in `terminationHandler`.
+  - **Parallel preloading** — replace sequential blame-for-all-commits with a `withTaskGroup`
+    bounded to 8 concurrent git processes. Speeds up background caching ~8x.
+  - **Remove commit detail preloading** from the preload loop — details are fetched on-demand
+    already; preloading them doubles the background work for no visible gain.
+  - **Incremental lifetime bands** — update selection lifetime progressively as blames are
+    cached, rather than waiting for 100% preload completion.
 - Context menus
   - Copy commit hash
   - Jump to commit

@@ -91,11 +91,26 @@ public actor GitCLI: TimeMachineDataProvider {
             process.standardOutput = stdout
             process.standardError = stderr
 
+            // Drain pipes continuously to prevent the ~64KB macOS pipe buffer from filling
+            // up and deadlocking the process. Without this, large outputs (e.g. git log for
+            // 3K+ commits) block the process from exiting, so terminationHandler never fires
+            // and the app hangs indefinitely.
+            //
+            // PipeBuffer wraps a Data accumulator behind a lock so it can be shared safely
+            // between readabilityHandler (runs on FileHandle's internal queue) and
+            // terminationHandler (runs on Process's internal queue).
+            let stdoutBuf = PipeBuffer()
+            let stderrBuf = PipeBuffer()
+            stdout.fileHandleForReading.readabilityHandler = { stdoutBuf.append($0.availableData) }
+            stderr.fileHandleForReading.readabilityHandler = { stderrBuf.append($0.availableData) }
+
             process.terminationHandler = { _ in
-                let outData = stdout.fileHandleForReading.readDataToEndOfFile()
-                let errData = stderr.fileHandleForReading.readDataToEndOfFile()
-                let outString = String(data: outData, encoding: .utf8) ?? ""
-                let errString = String(data: errData, encoding: .utf8) ?? ""
+                // Stop handlers, then flush any bytes written between the last handler
+                // invocation and process exit.
+                stdout.fileHandleForReading.readabilityHandler = nil
+                stderr.fileHandleForReading.readabilityHandler = nil
+                let outString = stdoutBuf.drain(from: stdout.fileHandleForReading)
+                let errString = stderrBuf.drain(from: stderr.fileHandleForReading)
 
                 if process.terminationStatus == 0 {
                     continuation.resume(returning: outString)
@@ -111,8 +126,35 @@ public actor GitCLI: TimeMachineDataProvider {
             do {
                 try process.run()
             } catch {
+                stdout.fileHandleForReading.readabilityHandler = nil
+                stderr.fileHandleForReading.readabilityHandler = nil
                 continuation.resume(throwing: error)
             }
+        }
+    }
+}
+
+/// Thread-safe accumulator for pipe output.
+///
+/// `readabilityHandler` and `terminationHandler` run on different threads. This class
+/// wraps a `Data` buffer behind a lock so both can safely append to it. Marked
+/// `@unchecked Sendable` because the lock provides the required mutual exclusion that
+/// the Swift compiler cannot verify statically.
+private final class PipeBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+
+    func append(_ chunk: Data) {
+        lock.withLock { data.append(chunk) }
+    }
+
+    /// Reads any remaining bytes from `handle`, appends them, and returns the full
+    /// accumulated output as a UTF-8 string. Call this exactly once after setting
+    /// the corresponding `readabilityHandler` to `nil`.
+    func drain(from handle: FileHandle) -> String {
+        lock.withLock {
+            data.append(handle.readDataToEndOfFile())
+            return String(data: data, encoding: .utf8) ?? ""
         }
     }
 }
