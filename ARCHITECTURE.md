@@ -1,0 +1,276 @@
+# Git TimeMachine — Architecture
+
+A macOS GUI tool that replicates Perforce's timelapse view for git. Shows a file's
+blame-annotated content at any point in its history, with a slider to travel through time.
+
+## Package Structure
+
+Three SPM targets, layered with clear dependency direction:
+
+```
+GitTimeMachine (executable)
+  └── TimeMachineUI (SwiftUI views + ViewModel)
+        └── TimeMachineCore (models, git operations, protocol)
+```
+
+**Platform:** macOS 15+
+**Dependency:** swift-argument-parser (1.3.0+)
+
+```
+Sources/
+  GitTimeMachine/
+    GitTimeMachineApp.swift         CLI entry point, window setup
+  TimeMachineCore/
+    Models/
+      Commit.swift                  Full commit metadata
+      BlameLine.swift               Single blamed line
+      BlameGroup.swift              Contiguous lines from same commit
+      BlameResult.swift             Full blame + commit lookup table
+      FileHistory.swift             Ordered commit history for a file
+    GitOperations/
+      GitCLI.swift                  Actor wrapping git subprocess execution
+      BlameParser.swift             Parses git blame --porcelain
+      LogParser.swift               Parses git log --follow with rename tracking
+    Protocol/
+      TimeMachineDataProvider.swift Async protocol for all git queries
+    Cache/
+      BlameCache.swift              Actor-based (commitHash, filePath) → BlameResult cache
+    GitTimeMachineError.swift       Typed errors for all failure modes
+  TimeMachineUI/
+    TimeMachineView.swift           Top-level layout, keyboard handling
+    TimeMachineViewModel.swift      @Observable state, debouncing, selection logic
+    CommitSlider.swift              Horizontal slider with commit metadata
+    BlameTextView.swift             LazyVStack of blamed lines, scroll controller
+    GutterView.swift                Line number, date, author columns
+    CommitDetailView.swift          Bottom panel with full commit message
+    ColorMapping.swift              Date → green gradient background color
+    FontConfig.swift                Configurable monospace font
+Tests/
+  TimeMachineCoreTests/
+    BlameParserTests.swift          Fixture-based porcelain parser tests
+    LogParserTests.swift            History + rename tracking tests
+    GitCLITests.swift               Integration test against real git
+  Fixtures/
+    blame_porcelain_simple.txt      Captured git blame output
+```
+
+## Protocol Boundary
+
+All git interaction goes through `TimeMachineDataProvider`:
+
+```swift
+public protocol TimeMachineDataProvider: Sendable {
+    func repositoryRoot(for path: String) async throws -> String
+    func fileHistory(for filePath: String, in repoPath: String) async throws -> FileHistory
+    func blame(for filePath: String, at commitHash: String, in repoPath: String) async throws -> BlameResult
+    func commitDetail(for commitHash: String, in repoPath: String) async throws -> Commit
+    func fileContent(at filePath: String, commit: String, in repoPath: String) async throws -> String
+    func gitVersion() async throws -> String
+}
+```
+
+`GitCLI` is the sole production implementation (an `actor` wrapping `Process`).
+The protocol enables future alternatives (libgit2, test mocks).
+
+## Data Models
+
+### Commit
+
+Full commit metadata. `Identifiable` by SHA, `Hashable`, `Sendable`.
+
+### BlameLine
+
+A single line with its blame attribution: `commitHash`, `originalLineNumber`,
+`author`, `authorDate`, `content`. The `id` is the 1-based display line number.
+
+### BlameGroup
+
+Contiguous lines attributed to the same commit. Produced by `BlameResult.groups`
+(computed property). Used for visual grouping (separators, selection highlight).
+
+### BlameResult
+
+The complete blame for a file at one commit: `lines`, `commits` (SHA → Commit lookup),
+and computed `dateRange` (for color normalization) and `groups`.
+
+### FileHistory
+
+Ordered list of `FileHistoryEntry` (commit + file path at that commit).
+Stored newest-first. `entry(atSliderIndex:)` maps slider position (0 = oldest)
+to the correct entry. `filePath` changes across entries when renames are tracked.
+
+## Git CLI Interaction
+
+### GitCLI Actor
+
+Spawns `Process` for each git command. Uses `withCheckedThrowingContinuation`
+to bridge the callback-based `terminationHandler` into async/await.
+Captures stdout/stderr via `Pipe`.
+
+### BlameParser
+
+Parses `git blame --porcelain` output. Commit metadata appears only the first
+time a SHA is seen; the parser accumulates metadata into a dictionary keyed by SHA.
+Tab-prefixed lines (`\t<content>`) terminate each entry.
+
+### LogParser
+
+Parses `git log --follow --format="<null-delimited>" --name-status`.
+Uses `\0COMMIT\0` sentinel to split entries. Tracks renames by watching
+for `R`-status lines and updating the tracked filename for older commits.
+
+## Concurrency Model
+
+| Component | Isolation | Purpose |
+|-----------|-----------|---------|
+| `GitCLI` | `actor` | Thread-safe subprocess management |
+| `BlameCache` | `actor` | Thread-safe cache reads/writes |
+| `TimeMachineViewModel` | `@MainActor` | All UI state updates on main thread |
+| Blame/history loading | `Task` | Background work, cancellable |
+| Preloading | `Task` | Background cache warming |
+
+Task cancellation is used throughout: moving the slider cancels any in-flight
+blame load before starting a new one. Debouncing (150ms) prevents spawning
+a git process for every intermediate slider position.
+
+## Caching and Prefetching
+
+`BlameCache` is keyed by `(commitHash, filePath)`. After initial history load,
+the ViewModel starts a background preload task that iterates all commits
+(newest to oldest) and caches their blame results. Progress is shown in a
+subtle progress bar below the slider.
+
+Cache hits return instantly; the slider feels snappy for previously visited commits.
+
+## View Hierarchy
+
+```
+TimeMachineView (VStack, owns keyboard focus)
+  ├── CommitSlider
+  │     Slider with integer steps, oldest-left / newest-right
+  │     Commit counter, date, summary below slider
+  ├── PreloadProgressView (shown during background cache fill)
+  ├── Divider
+  ├── BlameTextView (main content, fills remaining space)
+  │     ScrollViewReader → ScrollView → LazyVStack
+  │       ForEach BlameLineRow
+  │         GutterView (line number, date, author) │ code content
+  │         Background color from ColorMapping (green gradient by age)
+  │         Tap to select group, highlight selected group
+  ├── Selection-missing indicator (when anchor not found at current commit)
+  ├── DetailDivider (draggable, 60–400pt range)
+  └── CommitDetailView (bottom panel)
+        SHA, author, date, full commit message
+        Shows selected line's commit, or slider's current commit
+```
+
+## ViewModel (TimeMachineViewModel)
+
+`@Observable @MainActor` class. Central state manager.
+
+### State
+
+- `history` / `currentIndex` — file history and slider position
+- `blame` / `staleBlame` — current blame result and faded placeholder during loads
+- `currentCommit` / `detailCommit` — slider commit and full-body detail commit
+- Selection: `selectionAnchor`, `selectedDisplayLine`, `selectedGroupId`,
+  `selectionMissing`, `shouldScrollToSelection`
+- Loading: `isLoading`, `isBlameLoading`, `error`
+- Preload: `preloadTotal`, `preloadCompleted`, `isPreloading`
+
+### Key Methods
+
+- `loadHistory()` — called once at startup, loads history, starts preload
+- `sliderChanged(to:)` — debounced blame load on slider move
+- `stepSlider(by:)` — keyboard left/right arrow navigation
+- `selectLine(_:)` — tap handler, sets anchor, toggles on re-tap
+- `stepGroup(by:)` — keyboard up/down arrow group navigation
+- `clearSelection()` — escape key handler
+- `resolveSelection(in:)` — maps anchor to display line after blame load
+
+### Selection Persistence
+
+Selection is anchored by identity `(commitHash, originalLineNumber)`, not display
+line number. When the slider moves and new blame loads, `resolveSelection` scans
+for a matching line. If found, scrolls to it. If not found (line doesn't exist
+at that commit), shows a "selection not present" indicator and clears the anchor.
+
+## Scroll Architecture
+
+Scrolling is handled entirely in the view layer via `BlameScrollController`:
+
+```swift
+@Observable
+class BlameScrollController {
+    enum Command { case top, bottom }
+    func scrollToTop()
+    func scrollToBottom()
+}
+```
+
+`TimeMachineView` owns the controller as `@State` and calls it from key handlers.
+`BlameTextView` observes command changes and dispatches to its `ScrollViewProxy`.
+This keeps scroll concerns out of the ViewModel and scales to new commands
+(page up/down, etc.) without adding ViewModel properties.
+
+Selection-driven scrolling uses a separate path: `shouldScrollToSelection` +
+`selectedDisplayLine` flow from ViewModel through `BlameTextView`'s `scrollToLine`
+parameter.
+
+## Keyboard Navigation
+
+All key handlers live on `TimeMachineView` via `.onKeyPress`:
+
+| Key | Action |
+|-----|--------|
+| Left/Right arrow | Step slider by 1 commit |
+| Up/Down arrow | Move group selection to adjacent group |
+| Escape | Clear selection |
+| Home/End | Scroll to top/bottom of file |
+
+Focus is managed with `@FocusState` + `.focusable()` + `.focusEffectDisabled()`,
+requested after initial history load.
+
+## Color Mapping
+
+Green gradient with black text (always readable):
+
+- Old lines: pale green `rgb(0.85, 0.95, 0.85)`
+- Recent lines: medium green `rgb(0.55, 0.80, 0.55)`
+
+Linear interpolation on `authorDate` within the blame's date range.
+Recalculated each time the slider moves.
+
+## Error Handling
+
+```swift
+public enum GitTimeMachineError: LocalizedError {
+    case notAGitRepository(path: String)
+    case fileNotFound(path: String)
+    case gitCommandFailed(command: String, exitCode: Int32, stderr: String)
+    case parseError(context: String)
+    case fileNotInHistory(path: String)
+    case gitVersionTooOld(found: String, minimum: String)
+}
+```
+
+- **Pre-window errors** (bad path, not a repo, git too old): print to stderr, exit 1
+- **In-UI errors** (blame load failure): shown as red text in content area
+- **Prefetch errors**: silently discarded
+- **Detail commit errors**: falls back to summary-only commit from blame/history
+
+## Entry Point
+
+`GitTimeMachineCommand` (swift-argument-parser) takes a file path argument.
+Before launching the UI, it synchronously validates the file exists, checks
+git version ≥ 2.20, and finds the repository root. Then it creates an
+`NSWindow` with `NSHostingView`, sets up an `AppDelegate` with Quit (⌘Q)
+and Close Window (⌘W) menu items, and runs `NSApplication`.
+
+## Testing Strategy
+
+- **Fixture-based unit tests**: `BlameParser` and `LogParser` tested against
+  captured git output files. Tests are decoupled from having a real repo.
+- **Integration test**: `GitCLITests` runs against the actual repo to catch
+  format drift with newer git versions.
+- **Rename scenarios**: `LogParserTests` covers single and chained renames.

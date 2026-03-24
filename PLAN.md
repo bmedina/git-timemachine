@@ -382,9 +382,10 @@ Loading indicator while blame computes.
 
 - Left/right arrow keys step slider by 1
 - Up/down arrow keys scroll blame view
-- Inline error banner for git failures
+- Dark mode support (white text, darker greens?)
 - Window title shows filename + current commit
 - Handle edge cases: empty files, binary files (warning), files with no history
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
+- Inline error banner for git failures
 
 **Validates:** Feels like a real tool, handles edge cases.
