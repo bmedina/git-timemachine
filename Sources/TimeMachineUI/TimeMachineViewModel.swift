@@ -31,6 +31,11 @@ public final class TimeMachineViewModel {
     public var detailCommit: Commit?
     private var detailTask: Task<Void, Never>?
 
+    // Selection lifetime on slider
+    public var selectionLifetime: ClosedRange<Int>?
+    private var lifetimeTask: Task<Void, Never>?
+    private var selectedGroupLines: (commitHash: String, originalLineNumbers: Set<Int>)?
+
     // Preload progress
     public var preloadTotal: Int = 0
     public var preloadCompleted: Int = 0
@@ -229,6 +234,10 @@ public final class TimeMachineViewModel {
                 self.preloadCompleted += 1
             }
             self.isPreloading = false
+            // Now that all blames are cached, compute lifetime if there's a selection
+            if self.selectedGroupLines != nil {
+                self.computeSelectionLifetime()
+            }
         }
     }
 
@@ -238,6 +247,9 @@ public final class TimeMachineViewModel {
         selectedDisplayLine = nil
         selectedGroupId = nil
         selectionMissing = false
+        selectedGroupLines = nil
+        selectionLifetime = nil
+        lifetimeTask?.cancel()
         loadDetailCommit()
     }
 
@@ -263,6 +275,11 @@ public final class TimeMachineViewModel {
         selectedGroupId = group.id
         selectionMissing = false
         shouldScrollToSelection = true
+        selectedGroupLines = (
+            commitHash: group.commitHash,
+            originalLineNumbers: Set(group.lines.map(\.originalLineNumber))
+        )
+        computeSelectionLifetime()
         loadDetailCommit()
     }
 
@@ -279,11 +296,23 @@ public final class TimeMachineViewModel {
             selectedDisplayLine = nil
             selectedGroupId = nil
             selectionMissing = false
+            selectedGroupLines = nil
+            selectionLifetime = nil
+            lifetimeTask?.cancel()
         } else {
             selectionAnchor = anchor
             selectedDisplayLine = line.id
-            selectedGroupId = findGroupId(forLine: line)
+            let groupId = findGroupId(forLine: line)
+            selectedGroupId = groupId
             selectionMissing = false
+            // Capture group lines for lifetime computation
+            if let groupId, let group = blame?.groups.first(where: { $0.id == groupId }) {
+                selectedGroupLines = (
+                    commitHash: group.commitHash,
+                    originalLineNumbers: Set(group.lines.map(\.originalLineNumber))
+                )
+                computeSelectionLifetime()
+            }
         }
         loadDetailCommit()
     }
@@ -317,7 +346,31 @@ public final class TimeMachineViewModel {
             selectionAnchor = nil
             selectedDisplayLine = nil
             selectedGroupId = nil
+            selectedGroupLines = nil
+            selectionLifetime = nil
+            lifetimeTask?.cancel()
             selectionMissing = true
+        }
+    }
+
+    // MARK: - Selection Lifetime
+
+    /// Computes the slider index range where the selected group's lines exist.
+    /// Only runs if preloading is complete (all blames cached).
+    private func computeSelectionLifetime() {
+        lifetimeTask?.cancel()
+        guard let groupLines = selectedGroupLines, let history, !isPreloading else {
+            selectionLifetime = nil
+            return
+        }
+        lifetimeTask = Task {
+            let range = await cache.lifetimeRange(
+                ofLinesFrom: groupLines.commitHash,
+                originalLineNumbers: groupLines.originalLineNumbers,
+                history: history
+            )
+            guard !Task.isCancelled else { return }
+            self.selectionLifetime = range
         }
     }
 

@@ -131,6 +131,7 @@ public struct TimeMachineView: View {
                     maxIndex: history.sliderMaxIndex,
                     commitSummary: viewModel.currentCommit?.summary ?? "",
                     commitDate: viewModel.currentCommitDate,
+                    selectionLifetime: viewModel.selectionLifetime,
                     onChange: { index in
                         viewModel.sliderChanged(to: index)
                     }

@@ -184,6 +184,8 @@ TimeMachineView (VStack, owns keyboard focus)
 - `currentCommit` / `detailCommit` — slider commit and full-body detail commit
 - Selection: `selectionAnchor`, `selectedDisplayLine`, `selectedGroupId`,
   `selectionMissing`, `shouldScrollToSelection`
+- Selection lifetime: `selectionLifetime` (slider index range), `selectedGroupLines`
+  (captured commitHash + originalLineNumbers for the selected group)
 - Loading: `isLoading`, `isBlameLoading`, `error`
 - Preload: `preloadTotal`, `preloadCompleted`, `isPreloading`
 
@@ -203,6 +205,20 @@ Selection is anchored by identity `(commitHash, originalLineNumber)`, not displa
 line number. When the slider moves and new blame loads, `resolveSelection` scans
 for a matching line. If found, scrolls to it. If not found (line doesn't exist
 at that commit), shows a "selection not present" indicator and clears the anchor.
+
+### Selection Lifetime on Slider
+
+When a blame group is selected, the slider shows a colored band indicating the lifetime
+of those specific lines across history. The lifetime is the range of slider indices where
+any of the group's lines (identified by `commitHash` + `originalLineNumber`) still exist.
+
+- **Gated on preloading:** Lifetime is only computed after all blames are cached. If the
+  user selects a group while preloading, the group identity is stored and the bar appears
+  once preloading finishes.
+- **Computation:** `BlameCache.lifetimeRange(ofLinesFrom:originalLineNumbers:history:)` scans
+  all cached blames in a single actor call, checking each for matching lines.
+- **Visual:** A semi-transparent accent-colored band behind the slider track, positioned via
+  `GeometryReader` to align with the slider's value range.
 
 ## Scroll Architecture
 

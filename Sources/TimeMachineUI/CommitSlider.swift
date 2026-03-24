@@ -6,6 +6,7 @@ struct CommitSlider: View {
     let maxIndex: Int
     let commitSummary: String
     let commitDate: String
+    var selectionLifetime: ClosedRange<Int>?
     let onChange: (Int) -> Void
 
     var body: some View {
@@ -14,13 +15,31 @@ struct CommitSlider: View {
                 Text("Oldest")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Slider(
-                    value: $currentIndex,
-                    in: 0...Double(max(1, maxIndex)),
-                    step: 1
-                )
-                .onChange(of: currentIndex) { _, newValue in
-                    onChange(Int(newValue))
+                ZStack {
+                    // Lifetime band behind the slider
+                    if let lifetime = selectionLifetime, maxIndex > 0 {
+                        GeometryReader { geo in
+                            let trackWidth = geo.size.width
+                            let startFrac = CGFloat(lifetime.lowerBound) / CGFloat(maxIndex)
+                            let endFrac = CGFloat(lifetime.upperBound) / CGFloat(maxIndex)
+                            let barX = trackWidth * startFrac
+                            let barWidth = trackWidth * (endFrac - startFrac)
+
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Color.accentColor.opacity(0.25))
+                                .frame(width: max(barWidth, 4), height: 20)
+                                .offset(x: barX)
+                        }
+                        .frame(height: 20)
+                    }
+                    Slider(
+                        value: $currentIndex,
+                        in: 0...Double(max(1, maxIndex)),
+                        step: 1
+                    )
+                    .onChange(of: currentIndex) { _, newValue in
+                        onChange(Int(newValue))
+                    }
                 }
                 Text("Newest")
                     .font(.caption)
