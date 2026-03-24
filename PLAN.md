@@ -376,16 +376,26 @@ Loading indicator while blame computes.
 
 **Validates:** Sliding back and forth is snappy. Large files remain usable.
 
-### Slice 6: Keyboard Navigation + Polish
-
-**Delivers:** Arrow keys step through commits. Error states handled gracefully. UX polish.
-
+### Slice 6: Keyboard Navigation
 - Left/right arrow keys step slider by 1
 - Up/down arrow keys scroll blame view
+- Page up/down and other common navigation keystrokes (e.g. Command+Up)
+
+### Slice 7: Polish
+
+**Delivers:** Arrow keys step through commits. Error states handled gracefully. UX polish.
+- Context menus
+  - Copy commit hash
+  - View PR on Github
+- Main menu items
+  - Diff against previous version (launch in git difftool)
 - Dark mode support (white text, darker greens?)
-- Window title shows filename + current commit
 - Handle edge cases: empty files, binary files (warning), files with no history
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
 
 **Validates:** Feels like a real tool, handles edge cases.
+
+### Future features
+- Color the slider for how long the current selection is alive
+- Separate commit details for current commit vs. selected section
