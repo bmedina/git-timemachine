@@ -389,7 +389,7 @@ Loading indicator while blame computes.
 - DONE: Scrolling: 
   - selected group should remain exactly in place, not drift at all
   - *full* commit group should scroll into view, not just one line at the boundary
-- Performance on large commit counts (e.g. photoshop/sources/UFeatureManager.cpp):
+- DONE: Performance on large commit counts (e.g. photoshop/sources/UFeatureManager.cpp):
   - **Bug: pipe buffer deadlock in `GitCLI.run()`** — `readDataToEndOfFile()` is called only
     in `terminationHandler`, which fires after the process exits. But `git log --follow` for
     files with 3K+ commits outputs ~750KB+, exceeding the ~64KB macOS pipe buffer. The process
@@ -420,3 +420,25 @@ Loading indicator while blame computes.
 - DONE: Color the slider for how long the current selection is alive
 - Separate commit details for current commit vs. selected section
 - Color legend
+
+### Planned architectural evolution
+
+The app currently uses AppKit lifecycle (`ParsableCommand` owns `@main`, creates `NSWindow`
+manually, uses `AppDelegate` for menus). The end goal is two separate binaries:
+
+1. **`git-timemachine` CLI** — parses arguments, validates the file/repo, then launches the
+   GUI app via `open -a GitTimeMachine.app --args <file>`.
+2. **`GitTimeMachine.app`** — a proper SwiftUI `App` with multi-document support, standard
+   SwiftUI `.commands {}` menus, and a real `.app` bundle.
+
+**Migration order when the time comes:**
+
+1. **SwiftUI App lifecycle first** — drop `ArgumentParser`, parse `CommandLine.arguments`
+   manually, replace `AppDelegate` menu-building with `.commands {}`. This is a prerequisite
+   for clean menu management and is independent of bundling.
+2. **CLI/GUI split alongside multi-doc** — creating a `.app` bundle is non-trivial with SPM
+   (requires Xcode project files, `swift-bundler`, or a build script). Do this when multi-doc
+   support is being built, since multi-doc changes the window model anyway.
+
+Menu code written before this migration (in `AppDelegate`) is intentionally minimal and will
+be rewritten when step 1 is done. That rewrite is cheap.
