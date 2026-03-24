@@ -22,6 +22,21 @@ public struct BlameResult: Sendable {
         self.groups = BlameResult.computeGroups(lines: lines)
     }
 
+    /// Returns the group in this result that contains the given group's lines, or nil.
+    ///
+    /// A match requires the same commitHash and that all of the given group's
+    /// originalLineNumbers are a subset of the candidate group's lines. This handles
+    /// both the exact case and expansion going back in time (where the group is larger).
+    /// If lines were inserted in the middle, the original lines are split across multiple
+    /// groups and no single group passes the subset test, so nil is returned.
+    public func findGroup(matching target: BlameGroup) -> BlameGroup? {
+        let targetLineNumbers = Set(target.lines.map(\.originalLineNumber))
+        return groups.first { g in
+            guard g.commitHash == target.commitHash else { return false }
+            return targetLineNumbers.isSubset(of: Set(g.lines.map(\.originalLineNumber)))
+        }
+    }
+
     private static func computeDateRange(lines: [BlameLine]) -> ClosedRange<Date> {
         var minDate: Date?
         var maxDate: Date?

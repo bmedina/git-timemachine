@@ -23,21 +23,13 @@ public actor BlameCache {
     /// lines. This mirrors the resolveSelection logic: consecutive (no split) and
     /// handles expansion when going back in time.
     public func lifetimeRanges(for group: BlameGroup, history: FileHistory) -> [ClosedRange<Int>] {
-        let targetHash = group.commitHash
-        let targetLineNumbers = Set(group.lines.map(\.originalLineNumber))
         var ranges: [ClosedRange<Int>] = []
         var rangeStart: Int?
         for sliderIdx in 0...history.sliderMaxIndex {
             let entry = history.entry(atSliderIndex: sliderIdx)
             let key = Key(commitHash: entry.commit.id, filePath: entry.filePath)
             let blame = store[key]
-            let hasMatch = blame.map { b in
-                b.groups.contains { g in
-                    guard g.commitHash == targetHash else { return false }
-                    let gLineNumbers = Set(g.lines.map(\.originalLineNumber))
-                    return targetLineNumbers.isSubset(of: gLineNumbers)
-                }
-            } ?? false
+            let hasMatch = blame.map { $0.findGroup(matching: group) != nil } ?? false
             if hasMatch {
                 if rangeStart == nil { rangeStart = sliderIdx }
             } else if let start = rangeStart {

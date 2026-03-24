@@ -307,14 +307,8 @@ public final class TimeMachineViewModel {
             return
         }
 
-        let storedLineNumbers = Set(current.lines.map(\.originalLineNumber))
-
-        if let match = result.groups.first(where: { group in
-            guard group.commitHash == current.commitHash else { return false }
-            let groupLineNumbers = Set(group.lines.map(\.originalLineNumber))
-            return storedLineNumbers.isSubset(of: groupLineNumbers)
-        }) {
-            let shapeChanged = Set(match.lines.map(\.originalLineNumber)) != storedLineNumbers
+        if let match = result.findGroup(matching: current) {
+            let shapeChanged = match.lines.count != current.lines.count
             selectedGroup = match
             selectedDisplayLine = match.lines.first?.id
             selectionMissing = false
