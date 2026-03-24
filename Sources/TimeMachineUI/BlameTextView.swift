@@ -76,11 +76,34 @@ private struct BlameRow: Identifiable {
     }
 }
 
+/// View-layer object for dispatching scroll commands to BlameTextView.
+@Observable
+class BlameScrollController {
+    enum Command: Equatable {
+        case top
+        case bottom
+    }
+
+    fileprivate(set) var pending: (command: Command, seq: Int)?
+    private var seq = 0
+
+    func scrollToTop() {
+        seq += 1
+        pending = (.top, seq)
+    }
+
+    func scrollToBottom() {
+        seq += 1
+        pending = (.bottom, seq)
+    }
+}
+
 struct BlameTextView: View {
     let blame: BlameResult
     let font: Font
     let selectedGroupId: Int?
     let scrollToLine: Int?
+    var scrollController: BlameScrollController?
     let onLineTap: (BlameLine) -> Void
     let onScrollComplete: () -> Void
 
@@ -116,6 +139,19 @@ struct BlameTextView: View {
                         proxy.scrollTo(lineId, anchor: nil)
                     }
                     onScrollComplete()
+                }
+            }
+            .onChange(of: scrollController?.pending?.seq) {
+                guard let command = scrollController?.pending?.command else { return }
+                switch command {
+                case .top:
+                    if let first = rows.first {
+                        proxy.scrollTo(first.id, anchor: .top)
+                    }
+                case .bottom:
+                    if let last = rows.last {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    }
                 }
             }
         }

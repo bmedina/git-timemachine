@@ -69,6 +69,7 @@ private struct PreloadProgressView: View {
 public struct TimeMachineView: View {
     @State private var viewModel: TimeMachineViewModel
     @State private var detailHeight: CGFloat = 100
+    @State private var scrollController = BlameScrollController()
     @FocusState private var isViewFocused: Bool
     private let fontConfig: FontConfig
 
@@ -109,6 +110,7 @@ public struct TimeMachineView: View {
                         font: fontConfig.font,
                         selectedGroupId: viewModel.selectedGroupId,
                         scrollToLine: viewModel.shouldScrollToSelection ? viewModel.selectedDisplayLine : nil,
+                        scrollController: scrollController,
                         onLineTap: { line in viewModel.selectLine(line) },
                         onScrollComplete: { viewModel.shouldScrollToSelection = false }
                     )
@@ -167,12 +169,24 @@ public struct TimeMachineView: View {
             viewModel.stepSlider(by: 1)
             return .handled
         }
+        .onKeyPress(.escape) {
+            viewModel.clearSelection()
+            return .handled
+        }
         .onKeyPress(.upArrow) {
             viewModel.stepGroup(by: -1)
             return .handled
         }
         .onKeyPress(.downArrow) {
             viewModel.stepGroup(by: 1)
+            return .handled
+        }
+        .onKeyPress(.home) {
+            scrollController.scrollToTop()
+            return .handled
+        }
+        .onKeyPress(.end) {
+            scrollController.scrollToBottom()
             return .handled
         }
         .task {

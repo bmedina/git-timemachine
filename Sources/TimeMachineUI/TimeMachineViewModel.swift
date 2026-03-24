@@ -208,6 +208,15 @@ public final class TimeMachineViewModel {
         }
     }
 
+    /// Clears the current group/line selection.
+    public func clearSelection() {
+        selectionAnchor = nil
+        selectedDisplayLine = nil
+        selectedGroupId = nil
+        selectionMissing = false
+        loadDetailCommit()
+    }
+
     /// Steps the group selection by the given delta (-1 for up, +1 for down).
     /// Does nothing if no group is currently selected.
     public func stepGroup(by delta: Int) {
@@ -216,15 +225,18 @@ public final class TimeMachineViewModel {
         guard let currentIndex = groups.firstIndex(where: { $0.id == currentGroupId }) else { return }
         let newIndex = currentIndex + delta
         guard newIndex >= 0 && newIndex < groups.count else { return }
+        selectGroup(groups[newIndex])
+    }
 
-        let newGroup = groups[newIndex]
-        let firstLine = newGroup.lines[0]
+    /// Selects a group by its first line and scrolls into view.
+    private func selectGroup(_ group: BlameGroup) {
+        let firstLine = group.lines[0]
         selectionAnchor = SelectionAnchor(
             commitHash: firstLine.commitHash,
             originalLineNumber: firstLine.originalLineNumber
         )
         selectedDisplayLine = firstLine.id
-        selectedGroupId = newGroup.id
+        selectedGroupId = group.id
         selectionMissing = false
         shouldScrollToSelection = true
         loadDetailCommit()
