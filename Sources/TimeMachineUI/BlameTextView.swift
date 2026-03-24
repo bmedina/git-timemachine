@@ -1,6 +1,8 @@
 import SwiftUI
 import TimeMachineCore
 
+// MARK: - BlameLineRow
+
 struct BlameLineRow: View {
     let line: BlameLine
     let isGroupStart: Bool
@@ -53,6 +55,8 @@ struct BlameLineRow: View {
     }
 }
 
+// MARK: - BlameRow
+
 /// A flattened row for the blame view.
 private struct BlameRow: Identifiable {
     let id: Int  // line.id (1-based line number)
@@ -77,6 +81,8 @@ private struct BlameRow: Identifiable {
         return rows
     }
 }
+
+// MARK: - BlameScrollController
 
 /// View-layer object for dispatching scroll commands to BlameTextView.
 @Observable
@@ -109,6 +115,26 @@ class BlameScrollController {
     var totalRows: Int = 0
     /// Estimated number of rows visible in the viewport.
     var visibleRows: Int = 30
+
+    /// Current scroll offset in pixels, kept up-to-date by BlameTextView.
+    var scrollOffset: CGFloat = 0
+    /// Row height in pixels, set once by BlameTextView.
+    var rowHeight: CGFloat = 18
+    /// Viewport-relative Y position of the selected group, captured just before a
+    /// commit switch. Consumed by BlameTextView after the new scroll is applied.
+    var capturedViewportY: CGFloat? = nil
+
+    /// Call this just before triggering any commit switch while a group is selected.
+    /// Records where the anchor line sits within the viewport so the scroll can be
+    /// restored once the new blame loads.
+    func captureSelectionViewportY(anchorLine: Int?) {
+        guard let anchorLine, anchorLine > 0 else {
+            capturedViewportY = nil
+            return
+        }
+        let lineY = CGFloat(anchorLine - 1) * rowHeight
+        capturedViewportY = lineY - scrollOffset
+    }
 
     func scrollToTop() {
         currentAnchorRow = 1
@@ -143,6 +169,8 @@ class BlameScrollController {
     }
 }
 
+// MARK: - BlameTextView
+
 struct BlameTextView: View {
     let blame: BlameResult
     let font: Font
@@ -153,70 +181,81 @@ struct BlameTextView: View {
     let onLineTap: (BlameLine) -> Void
     let onScrollComplete: () -> Void
 
+    @State private var scrollPos: ScrollPosition = .init(y: 0)
+
     var body: some View {
         let rows = BlameRow.flatten(blame.groups)
         let dateRange = blame.dateRange
         GeometryReader { geo in
-            ScrollViewReader { proxy in
-                ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(rows) { row in
-                            BlameLineRow(
-                                line: row.line,
-                                isGroupStart: row.isGroupStart,
-                                showSeparator: row.showSeparator,
-                                dateRange: dateRange,
-                                font: font,
-                                isSelected: row.groupId == selectedGroupId,
-                                onTap: { onLineTap(row.line) }
-                            )
-                            .id(row.id)
-                        }
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        BlameLineRow(
+                            line: row.line,
+                            isGroupStart: row.isGroupStart,
+                            showSeparator: row.showSeparator,
+                            dateRange: dateRange,
+                            font: font,
+                            isSelected: row.groupId == selectedGroupId,
+                            onTap: { onLineTap(row.line) }
+                        )
+                        .id(row.id)
                     }
                 }
-                .onAppear {
-                    updateMetrics(viewHeight: geo.size.height, rowCount: rows.count)
-                    if let lineId = scrollToLine {
-                        proxy.scrollTo(lineId, anchor: nil)
-                        onScrollComplete()
-                    }
+            }
+            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, newY in
+                scrollController?.scrollOffset = max(0, newY)
+            }
+            .scrollPosition($scrollPos)
+            .onAppear {
+                updateMetrics(viewHeight: geo.size.height, rowCount: rows.count)
+                if let lineId = scrollToLine {
+                    applyRestoredScroll(to: lineId)
+                    onScrollComplete()
                 }
-                .onChange(of: geo.size.height) {
-                    updateMetrics(viewHeight: geo.size.height, rowCount: rows.count)
-                }
-                .onChange(of: rows.count) {
-                    updateMetrics(viewHeight: geo.size.height, rowCount: rows.count)
-                }
-                .onChange(of: scrollToLine) { _, newValue in
-                    if let lineId = newValue {
-                        proxy.scrollTo(lineId, anchor: nil)
-                        scrollController?.setAnchor(lineId)
-                        onScrollComplete()
-                    }
-                }
-                .onChange(of: scrollController?.pending?.seq) {
-                    guard let command = scrollController?.pending?.command else { return }
-                    switch command {
-                    case .top:
-                        if let first = rows.first {
-                            proxy.scrollTo(first.id, anchor: .top)
-                        }
-                    case .bottom:
-                        if let last = rows.last {
-                            proxy.scrollTo(last.id, anchor: .bottom)
-                        }
-                    case .scrollTo(let row, let anchorKey):
-                        let clampedRow = max(rows.first?.id ?? 1, min(row, rows.last?.id ?? 1))
-                        proxy.scrollTo(clampedRow, anchor: anchorKey.unitPoint)
-                    }
+            }
+            .onChange(of: geo.size.height) {
+                updateMetrics(viewHeight: geo.size.height, rowCount: rows.count)
+            }
+            .onChange(of: rows.count) {
+                updateMetrics(viewHeight: geo.size.height, rowCount: rows.count)
+            }
+            .onChange(of: scrollToLine) { _, newLine in
+                guard let newLine else { return }
+                applyRestoredScroll(to: newLine)
+                scrollController?.setAnchor(newLine)
+                onScrollComplete()
+            }
+            .onChange(of: scrollController?.pending?.seq) {
+                guard let command = scrollController?.pending?.command else { return }
+                switch command {
+                case .top:
+                    scrollPos = ScrollPosition(y: 0)
+                case .bottom:
+                    let maxOffset = max(0, CGFloat(rows.count) * rowHeight - geo.size.height)
+                    scrollPos = ScrollPosition(y: maxOffset)
+                case .scrollTo(let row, _):
+                    let clampedRow = max(rows.first?.id ?? 1, min(row, rows.last?.id ?? 1))
+                    scrollPos = ScrollPosition(y: CGFloat(clampedRow - 1) * rowHeight)
                 }
             }
         }
     }
 
+    /// Applies the scroll position captured before the commit switch.
+    /// If no position was captured (no selection, or no prior capture), does nothing.
+    private func applyRestoredScroll(to newLine: Int) {
+        guard let viewportY = scrollController?.capturedViewportY else { return }
+        let lineY = CGFloat(newLine - 1) * rowHeight
+        let targetOffset = max(0, lineY - viewportY)
+        scrollPos = ScrollPosition(y: targetOffset)
+        scrollController?.capturedViewportY = nil
+    }
+
     private func updateMetrics(viewHeight: CGFloat, rowCount: Int) {
         guard let controller = scrollController else { return }
         controller.totalRows = rowCount
+        controller.rowHeight = rowHeight
         let estimated = max(1, Int(viewHeight / rowHeight))
         controller.visibleRows = estimated
     }

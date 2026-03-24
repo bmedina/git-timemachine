@@ -265,12 +265,11 @@ public final class TimeMachineViewModel {
         selectGroup(groups[newIndex])
     }
 
-    /// Selects a group and scrolls into view.
+    /// Selects a group. Scrolling is not triggered — scroll only happens on commit switch.
     private func selectGroup(_ group: BlameGroup) {
         selectedGroup = group
         selectedDisplayLine = group.lines[0].id
         selectionMissing = false
-        shouldScrollToSelection = true
         computeSelectionLifetime()
         loadDetailCommit()
     }
@@ -310,7 +309,14 @@ public final class TimeMachineViewModel {
         if let match = result.findGroup(matching: current) {
             let shapeChanged = match.lines.count != current.lines.count
             selectedGroup = match
-            selectedDisplayLine = match.lines.first?.id
+            // Anchor to the line in the matched group that corresponds to the first line
+            // of the old selection. For an exact match this is match.lines[0]; for a superset
+            // (going back in time) the group is larger, so we find the right line by
+            // originalLineNumber to keep the viewport position stable.
+            let anchorOriginalLine = current.lines[0].originalLineNumber
+            let anchorLine = match.lines.first(where: { $0.originalLineNumber == anchorOriginalLine })
+                ?? match.lines[0]
+            selectedDisplayLine = anchorLine.id
             selectionMissing = false
             shouldScrollToSelection = true
             if shapeChanged {

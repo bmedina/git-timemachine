@@ -384,20 +384,26 @@ Loading indicator while blame computes.
 ### Slice 7: Polish
 
 **Delivers:** Arrow keys step through commits. Error states handled gracefully. UX polish.
-- Dark mode support (white text, darker greens?)
+- DONE: Dark mode support (white text, darker greens?)
+- DONE: App launch shows strange layout temporarily
+- Scrolling: 
+  - selected group should remain exactly in place, not drift at all
+  - *full* commit group should scroll into view, not just one line at the boundary
 - Context menus
   - Copy commit hash
+  - Jump to commit
   - View PR on Github
 - Main menu items
   - Diff against previous version (launch in git difftool)
 - Handle edge cases: empty files, binary files (warning), files with no history
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
+- Make real app with CLI that just launches the GUI app
 
 **Validates:** Feels like a real tool, handles edge cases.
 
 ### Future features
 - Multi-doc support
-- Color the slider for how long the current selection is alive
+- DONE: Color the slider for how long the current selection is alive
 - Separate commit details for current commit vs. selected section
 - Color legend

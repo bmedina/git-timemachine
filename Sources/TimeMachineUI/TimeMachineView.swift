@@ -83,10 +83,18 @@ private struct KeyboardNavigation: ViewModifier {
         let modifiers = press.modifiers.subtracting([.numericPad, .function])
 switch (press.key, modifiers) {
         // Slider navigation
-        case (.leftArrow,  []):        viewModel.stepSlider(by: -1)
-        case (.rightArrow, []):        viewModel.stepSlider(by: 1)
-        case (.leftArrow,  .command):  viewModel.jumpSliderToStart()
-        case (.rightArrow, .command):  viewModel.jumpSliderToEnd()
+        case (.leftArrow,  []):
+            scrollController.captureSelectionViewportY(anchorLine: viewModel.selectedDisplayLine)
+            viewModel.stepSlider(by: -1)
+        case (.rightArrow, []):
+            scrollController.captureSelectionViewportY(anchorLine: viewModel.selectedDisplayLine)
+            viewModel.stepSlider(by: 1)
+        case (.leftArrow,  .command):
+            scrollController.captureSelectionViewportY(anchorLine: viewModel.selectedDisplayLine)
+            viewModel.jumpSliderToStart()
+        case (.rightArrow, .command):
+            scrollController.captureSelectionViewportY(anchorLine: viewModel.selectedDisplayLine)
+            viewModel.jumpSliderToEnd()
         // Group selection
         case (.upArrow,    []):        viewModel.stepGroup(by: -1)
         case (.downArrow,  []):        viewModel.stepGroup(by: 1)
@@ -133,6 +141,7 @@ public struct TimeMachineView: View {
                     commitDate: viewModel.currentCommitDate,
                     selectionLifetime: viewModel.selectionLifetime,
                     onChange: { index in
+                        scrollController.captureSelectionViewportY(anchorLine: viewModel.selectedDisplayLine)
                         viewModel.sliderChanged(to: index)
                     }
                 )

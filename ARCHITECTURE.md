@@ -222,25 +222,58 @@ any of the group's lines (identified by `commitHash` + `originalLineNumber`) sti
 
 ## Scroll Architecture
 
-Scrolling is handled entirely in the view layer via `BlameScrollController`:
+Scrolling is handled entirely in the view layer via `BlameScrollController` and
+a `ScrollPosition` binding on the `ScrollView` (macOS 15+).
+
+`BlameTextView` uses `scrollPosition($scrollPos)` for all programmatic scrolling.
+`onScrollGeometryChange` keeps `BlameScrollController.scrollOffset` current as the
+user scrolls.
+
+### Keyboard-driven scrolling
+
+`BlameScrollController` emits `Command` values (`.top`, `.bottom`, `.scrollTo(row:anchor:)`).
+The view converts commands to `ScrollPosition(y: offset)` using fixed `rowHeight` arithmetic,
+then assigns to `$scrollPos`. The controller also tracks `currentAnchorRow` and `visibleRows`
+so page-up/down can compute the right target row.
+
+### Selection-driven scrolling — stable viewport position
+
+When switching commits with an active selection, the selected group must appear at
+*exactly* the same viewport-relative position after the switch as before.
+
+The mechanism has two steps:
+
+**1. Capture** — called synchronously by `TimeMachineView` (slider `onChange`) and
+`KeyboardNavigation` (arrow keys) just before triggering any commit switch:
 
 ```swift
-@Observable
-class BlameScrollController {
-    enum Command { case top, bottom }
-    func scrollToTop()
-    func scrollToBottom()
-}
+scrollController.captureSelectionViewportY(anchorLine: viewModel.selectedDisplayLine)
 ```
 
-`TimeMachineView` owns the controller as `@State` and calls it from key handlers.
-`BlameTextView` observes command changes and dispatches to its `ScrollViewProxy`.
-This keeps scroll concerns out of the ViewModel and scales to new commands
-(page up/down, etc.) without adding ViewModel properties.
+`BlameScrollController.captureSelectionViewportY` computes and stores:
 
-Selection-driven scrolling uses a separate path: `shouldScrollToSelection` +
-`selectedDisplayLine` flow from ViewModel through `BlameTextView`'s `scrollToLine`
-parameter.
+```
+capturedViewportY = (anchorLine - 1) × rowHeight − scrollOffset
+```
+
+This is the pixel distance from the top of the viewport to the top of the anchor line
+at the moment the user triggers the switch. `scrollOffset` is always current because
+`onScrollGeometryChange` updates it on every scroll event.
+
+**2. Restore** — called by `BlameTextView.onChange(of: scrollToLine)` after the new
+blame loads and `resolveSelection` has found the matching anchor line:
+
+```
+targetOffset = (newAnchorLine - 1) × rowHeight − capturedViewportY
+```
+
+`capturedViewportY` is consumed (set to nil) after each restore so stale captures
+don't affect later commit switches without a selection.
+
+For the superset case (going back in time: the matched group is larger than the
+original selection), `resolveSelection` anchors to the specific line in the new group
+whose `originalLineNumber` matches the first line of the old group, so the pixel
+reference point stays consistent.
 
 ## Keyboard Navigation
 
