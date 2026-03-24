@@ -6,7 +6,7 @@ struct CommitSlider: View {
     let maxIndex: Int
     let commitSummary: String
     let commitDate: String
-    var selectionLifetime: ClosedRange<Int>?
+    var selectionLifetime: [ClosedRange<Int>] = []
     let onChange: (Int) -> Void
 
     var body: some View {
@@ -16,19 +16,20 @@ struct CommitSlider: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ZStack {
-                    // Lifetime band behind the slider
-                    if let lifetime = selectionLifetime, maxIndex > 0 {
+                    // Lifetime bands behind the slider — one segment per contiguous run
+                    if !selectionLifetime.isEmpty, maxIndex > 0 {
                         GeometryReader { geo in
                             let trackWidth = geo.size.width
-                            let startFrac = CGFloat(lifetime.lowerBound) / CGFloat(maxIndex)
-                            let endFrac = CGFloat(lifetime.upperBound) / CGFloat(maxIndex)
-                            let barX = trackWidth * startFrac
-                            let barWidth = trackWidth * (endFrac - startFrac)
-
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(Color.accentColor.opacity(0.25))
-                                .frame(width: max(barWidth, 4), height: 10)
-                                .offset(x: barX)
+                            ForEach(Array(selectionLifetime.enumerated()), id: \.offset) { _, range in
+                                let startFrac = CGFloat(range.lowerBound) / CGFloat(maxIndex)
+                                let endFrac = CGFloat(range.upperBound) / CGFloat(maxIndex)
+                                let barX = trackWidth * startFrac
+                                let barWidth = trackWidth * (endFrac - startFrac)
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(Color.accentColor.opacity(0.25))
+                                    .frame(width: max(barWidth, 4), height: 10)
+                                    .offset(x: barX)
+                            }
                         }
                         .frame(height: 10)
                     }

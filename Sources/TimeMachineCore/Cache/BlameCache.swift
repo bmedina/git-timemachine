@@ -13,31 +13,42 @@ public actor BlameCache {
         store[Key(commitHash: commitHash, filePath: filePath)] = result
     }
 
-    /// Returns the slider index range where any of the specified lines exist in cached blames.
-    /// `targetHash` is the commitHash shared by all lines in the group.
-    /// `originalLineNumbers` is the set of originalLineNumber values from the group.
-    public func lifetimeRange(
-        ofLinesFrom targetHash: String,
-        originalLineNumbers: Set<Int>,
-        history: FileHistory
-    ) -> ClosedRange<Int>? {
-        var minIdx: Int?
-        var maxIdx: Int?
+    /// Returns the slider index ranges where the given group exists in cached blames.
+    ///
+    /// Returns one range per contiguous run of commits where the group is present,
+    /// so the result may be discontinuous if the group disappears and reappears.
+    ///
+    /// A cached blame "contains" the group if it has a group with the same commitHash
+    /// where all of the stored group's originalLineNumbers are a subset of that group's
+    /// lines. This mirrors the resolveSelection logic: consecutive (no split) and
+    /// handles expansion when going back in time.
+    public func lifetimeRanges(for group: BlameGroup, history: FileHistory) -> [ClosedRange<Int>] {
+        let targetHash = group.commitHash
+        let targetLineNumbers = Set(group.lines.map(\.originalLineNumber))
+        var ranges: [ClosedRange<Int>] = []
+        var rangeStart: Int?
         for sliderIdx in 0...history.sliderMaxIndex {
             let entry = history.entry(atSliderIndex: sliderIdx)
             let key = Key(commitHash: entry.commit.id, filePath: entry.filePath)
-            guard let blame = store[key] else { continue }
-            let hasMatch = blame.lines.contains { line in
-                line.commitHash == targetHash &&
-                originalLineNumbers.contains(line.originalLineNumber)
-            }
+            let blame = store[key]
+            let hasMatch = blame.map { b in
+                b.groups.contains { g in
+                    guard g.commitHash == targetHash else { return false }
+                    let gLineNumbers = Set(g.lines.map(\.originalLineNumber))
+                    return targetLineNumbers.isSubset(of: gLineNumbers)
+                }
+            } ?? false
             if hasMatch {
-                if minIdx == nil { minIdx = sliderIdx }
-                maxIdx = sliderIdx
+                if rangeStart == nil { rangeStart = sliderIdx }
+            } else if let start = rangeStart {
+                ranges.append(start...(sliderIdx - 1))
+                rangeStart = nil
             }
         }
-        guard let lo = minIdx, let hi = maxIdx else { return nil }
-        return lo...hi
+        if let start = rangeStart {
+            ranges.append(start...history.sliderMaxIndex)
+        }
+        return ranges
     }
 
     public var count: Int { store.count }

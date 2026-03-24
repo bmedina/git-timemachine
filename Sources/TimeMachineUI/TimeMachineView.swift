@@ -151,7 +151,7 @@ public struct TimeMachineView: View {
                         blame: blame,
                         font: fontConfig.font,
                         rowHeight: fontConfig.size + 6,
-                        selectedGroupId: viewModel.selectedGroupId,
+                        selectedGroupId: viewModel.selectedGroup?.id,
                         scrollToLine: viewModel.shouldScrollToSelection ? viewModel.selectedDisplayLine : nil,
                         scrollController: scrollController,
                         onLineTap: { line in viewModel.selectLine(line) },

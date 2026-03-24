@@ -1,12 +1,6 @@
 import SwiftUI
 import TimeMachineCore
 
-/// Identity-based selection anchor: tracks a line across slider changes.
-public struct SelectionAnchor: Equatable {
-    public let commitHash: String
-    public let originalLineNumber: Int
-}
-
 @Observable
 @MainActor
 public final class TimeMachineViewModel {
@@ -20,10 +14,9 @@ public final class TimeMachineViewModel {
     public var error: String?
     public var fileName: String = ""
 
-    // Selection state
-    public var selectionAnchor: SelectionAnchor?
+    // Selection state — the currently selected group from the active blame.
+    public var selectedGroup: BlameGroup?
     public var selectedDisplayLine: Int?
-    public var selectedGroupId: Int?
     public var selectionMissing: Bool = false
     public var shouldScrollToSelection: Bool = false
 
@@ -31,10 +24,9 @@ public final class TimeMachineViewModel {
     public var detailCommit: Commit?
     private var detailTask: Task<Void, Never>?
 
-    // Selection lifetime on slider
-    public var selectionLifetime: ClosedRange<Int>?
+    // Selection lifetime on slider — one range per contiguous run of commits where the group exists
+    public var selectionLifetime: [ClosedRange<Int>] = []
     private var lifetimeTask: Task<Void, Never>?
-    private var selectedGroupLines: (commitHash: String, originalLineNumbers: Set<Int>)?
 
     // Preload progress
     public var preloadTotal: Int = 0
@@ -43,8 +35,8 @@ public final class TimeMachineViewModel {
 
     /// The SHA that should be shown in the detail panel.
     private var detailCommitHash: String? {
-        if let anchor = selectionAnchor, blame != nil {
-            return anchor.commitHash
+        if let group = selectedGroup, blame != nil {
+            return group.commitHash
         }
         return currentCommit?.id
     }
@@ -168,9 +160,9 @@ public final class TimeMachineViewModel {
             return
         }
 
-        // Preserve old blame as a faded visual placeholder; clear the real one
+        // Preserve old blame as a faded visual placeholder; clear the real one.
+        // Keep selectedGroup so resolveSelection can match it after load.
         selectedDisplayLine = nil
-        selectedGroupId = nil
         staleBlame = blame
         blame = nil
         isBlameLoading = true
@@ -246,7 +238,7 @@ public final class TimeMachineViewModel {
             }
             self.isPreloading = false
             // Now that all blames are cached, compute lifetime if there's a selection
-            if self.selectedGroupLines != nil {
+            if self.selectedGroup != nil {
                 self.computeSelectionLifetime()
             }
         }
@@ -254,12 +246,10 @@ public final class TimeMachineViewModel {
 
     /// Clears the current group/line selection.
     public func clearSelection() {
-        selectionAnchor = nil
+        selectedGroup = nil
         selectedDisplayLine = nil
-        selectedGroupId = nil
         selectionMissing = false
-        selectedGroupLines = nil
-        selectionLifetime = nil
+        selectionLifetime = []
         lifetimeTask?.cancel()
         loadDetailCommit()
     }
@@ -267,98 +257,75 @@ public final class TimeMachineViewModel {
     /// Steps the group selection by the given delta (-1 for up, +1 for down).
     /// Does nothing if no group is currently selected.
     public func stepGroup(by delta: Int) {
-        guard let blame, let currentGroupId = selectedGroupId else { return }
+        guard let blame, let currentGroup = selectedGroup else { return }
         let groups = blame.groups
-        guard let currentIndex = groups.firstIndex(where: { $0.id == currentGroupId }) else { return }
+        guard let currentIndex = groups.firstIndex(where: { $0.id == currentGroup.id }) else { return }
         let newIndex = currentIndex + delta
         guard newIndex >= 0 && newIndex < groups.count else { return }
         selectGroup(groups[newIndex])
     }
 
-    /// Selects a group by its first line and scrolls into view.
+    /// Selects a group and scrolls into view.
     private func selectGroup(_ group: BlameGroup) {
-        let firstLine = group.lines[0]
-        selectionAnchor = SelectionAnchor(
-            commitHash: firstLine.commitHash,
-            originalLineNumber: firstLine.originalLineNumber
-        )
-        selectedDisplayLine = firstLine.id
-        selectedGroupId = group.id
+        selectedGroup = group
+        selectedDisplayLine = group.lines[0].id
         selectionMissing = false
         shouldScrollToSelection = true
-        selectedGroupLines = (
-            commitHash: group.commitHash,
-            originalLineNumbers: Set(group.lines.map(\.originalLineNumber))
-        )
         computeSelectionLifetime()
         loadDetailCommit()
     }
 
     /// Called when a blame line is tapped. Sets the selection anchor.
     public func selectLine(_ line: BlameLine) {
-        let anchor = SelectionAnchor(
-            commitHash: line.commitHash,
-            originalLineNumber: line.originalLineNumber
-        )
-        let tappedGroupId = findGroupId(forLine: line)
-        if selectedGroupId != nil && tappedGroupId == selectedGroupId {
+        guard let group = blame?.groups.first(where: { $0.lines.contains(where: { $0.id == line.id }) }) else { return }
+        if selectedGroup?.id == group.id {
             // Tapping any line in the selected group deselects
-            selectionAnchor = nil
+            selectedGroup = nil
             selectedDisplayLine = nil
-            selectedGroupId = nil
             selectionMissing = false
-            selectedGroupLines = nil
-            selectionLifetime = nil
+            selectionLifetime = []
             lifetimeTask?.cancel()
         } else {
-            selectionAnchor = anchor
-            selectedDisplayLine = line.id
-            let groupId = findGroupId(forLine: line)
-            selectedGroupId = groupId
-            selectionMissing = false
-            // Capture group lines for lifetime computation
-            if let groupId, let group = blame?.groups.first(where: { $0.id == groupId }) {
-                selectedGroupLines = (
-                    commitHash: group.commitHash,
-                    originalLineNumbers: Set(group.lines.map(\.originalLineNumber))
-                )
-                computeSelectionLifetime()
-            }
+            selectGroup(group)
         }
         loadDetailCommit()
     }
 
-    /// Find the group ID containing the given line.
-    private func findGroupId(forLine line: BlameLine) -> Int? {
-        blame?.groups.first(where: { group in
-            group.lines.contains(where: { $0.id == line.id })
-        })?.id
-    }
-
-    /// After loading new blame, resolve the selection anchor to a display line.
+    /// After loading new blame, resolve the selection to the matching group.
+    ///
+    /// Matching rule: find a group with the same commitHash where all of the stored
+    /// group's originalLineNumbers are a subset of that group's lines. This handles:
+    /// - Forward in time: exact match required; if lines were inserted in the middle
+    ///   the original group is split and no single group passes the subset test → cleared.
+    /// - Back in time: the group may be larger (later edits not yet present), so the
+    ///   stored lines are a proper subset → matched, and selectedGroup is updated to
+    ///   the larger group so lifetime is recomputed from the current shape.
     private func resolveSelection(in result: BlameResult) {
-        guard let anchor = selectionAnchor else {
+        guard let current = selectedGroup else {
             selectedDisplayLine = nil
-            selectedGroupId = nil
             selectionMissing = false
             return
         }
-        if let match = result.lines.first(where: {
-            $0.commitHash == anchor.commitHash && $0.originalLineNumber == anchor.originalLineNumber
+
+        let storedLineNumbers = Set(current.lines.map(\.originalLineNumber))
+
+        if let match = result.groups.first(where: { group in
+            guard group.commitHash == current.commitHash else { return false }
+            let groupLineNumbers = Set(group.lines.map(\.originalLineNumber))
+            return storedLineNumbers.isSubset(of: groupLineNumbers)
         }) {
-            selectedDisplayLine = match.id
-            selectedGroupId = result.groups.first(where: { group in
-                group.lines.contains(where: { $0.id == match.id })
-            })?.id
+            let shapeChanged = Set(match.lines.map(\.originalLineNumber)) != storedLineNumbers
+            selectedGroup = match
+            selectedDisplayLine = match.lines.first?.id
             selectionMissing = false
             shouldScrollToSelection = true
+            if shapeChanged {
+                computeSelectionLifetime()
+            }
         } else {
-            // Line doesn't exist at this commit — clear selection entirely
-            selectionAnchor = nil
+            selectedGroup = nil
             selectedDisplayLine = nil
-            selectedGroupId = nil
-            selectedGroupLines = nil
-            selectionLifetime = nil
+            selectionLifetime = []
             lifetimeTask?.cancel()
             selectionMissing = true
         }
@@ -370,18 +337,14 @@ public final class TimeMachineViewModel {
     /// Only runs if preloading is complete (all blames cached).
     private func computeSelectionLifetime() {
         lifetimeTask?.cancel()
-        guard let groupLines = selectedGroupLines, let history, !isPreloading else {
-            selectionLifetime = nil
+        guard let group = selectedGroup, let history, !isPreloading else {
+            selectionLifetime = []
             return
         }
         lifetimeTask = Task {
-            let range = await cache.lifetimeRange(
-                ofLinesFrom: groupLines.commitHash,
-                originalLineNumbers: groupLines.originalLineNumbers,
-                history: history
-            )
+            let ranges = await cache.lifetimeRanges(for: group, history: history)
             guard !Task.isCancelled else { return }
-            self.selectionLifetime = range
+            self.selectionLifetime = ranges
         }
     }
 
