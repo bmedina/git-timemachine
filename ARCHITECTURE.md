@@ -91,7 +91,9 @@ Contiguous lines attributed to the same commit. Produced by `BlameResult.groups`
 ### BlameResult
 
 The complete blame for a file at one commit: `lines`, `commits` (SHA → Commit lookup),
-and computed `dateRange` (for color normalization) and `groups`.
+`dateRange` (for color normalization), and `groups` (contiguous runs by commit).
+`dateRange` and `groups` are stored properties computed once at init — not recomputed
+on each SwiftUI render frame.
 
 ### FileHistory
 
@@ -137,10 +139,17 @@ a git process for every intermediate slider position.
 
 `BlameCache` is keyed by `(commitHash, filePath)`. After initial history load,
 the ViewModel starts a background preload task that iterates all commits
-(newest to oldest) and caches their blame results. Progress is shown in a
-subtle progress bar below the slider.
+(newest to oldest) and caches both their blame results and full commit details
+(including message body). Progress is shown in a subtle progress bar below the slider.
 
-Cache hits return instantly; the slider feels snappy for previously visited commits.
+Commit detail cache is a `[String: Commit]` dictionary in the ViewModel, keyed by SHA.
+`loadDetailCommit()` first checks the cache; on a miss it immediately shows the
+summary-only commit from `blame.commits` (already in memory) so the UI updates
+without waiting, then upgrades to the full commit (with body) once the git subprocess
+completes.
+
+Cache hits return instantly; the slider and group navigation feel snappy for
+previously visited commits.
 
 ## View Hierarchy
 
@@ -258,6 +267,7 @@ public enum GitTimeMachineError: LocalizedError {
 - **In-UI errors** (blame load failure): shown as red text in content area
 - **Prefetch errors**: silently discarded
 - **Detail commit errors**: falls back to summary-only commit from blame/history
+- **Large commit bodies**: truncated to 2000 chars in `CommitDetailView` — `Text().textSelection(.enabled)` on macOS backs the view with a full `NSTextView` and forces synchronous layout of the entire string, causing multi-second freezes for 60KB+ merge commit messages
 
 ## Entry Point
 

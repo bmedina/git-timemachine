@@ -53,6 +53,7 @@ public final class TimeMachineViewModel {
     private var blameTask: Task<Void, Never>?
     private var debounceTask: Task<Void, Never>?
     private var preloadTask: Task<Void, Never>?
+    private var commitDetailCache: [String: Commit] = [:]
 
     public init(provider: TimeMachineDataProvider, filePath: String, repoRoot: String) {
         self.provider = provider
@@ -208,7 +209,7 @@ public final class TimeMachineViewModel {
                     continue
                 }
 
-                // Load and cache, silently ignore errors
+                // Load and cache blame + commit details, silently ignore errors
                 if let result = try? await provider.blame(
                     for: entry.filePath,
                     at: entry.commit.id,
@@ -216,6 +217,13 @@ public final class TimeMachineViewModel {
                 ) {
                     guard !Task.isCancelled else { break }
                     await cache.set(result, commitHash: entry.commit.id, filePath: entry.filePath)
+                }
+                guard !Task.isCancelled else { break }
+                let sha = entry.commit.id
+                if self.commitDetailCache[sha] == nil,
+                   let detail = try? await provider.commitDetail(for: sha, in: repoRoot) {
+                    guard !Task.isCancelled else { break }
+                    self.commitDetailCache[sha] = detail
                 }
                 guard !Task.isCancelled else { break }
                 self.preloadCompleted += 1
@@ -322,21 +330,24 @@ public final class TimeMachineViewModel {
         // Skip if already showing this commit
         if detailCommit?.id == sha { return }
 
+        // Serve from cache immediately if available
+        if let cached = commitDetailCache[sha] {
+            detailCommit = cached
+                return
+        }
+
+        // Show the summary-only commit immediately (author, date, summary — no body yet)
+        // so the UI updates without waiting for the git subprocess.
+        let summaryCommit = blame?.commits[sha] ?? currentCommit
+        if detailCommit?.id != summaryCommit?.id {
+            detailCommit = summaryCommit
+        }
         detailTask?.cancel()
         detailTask = Task {
-            do {
-                let commit = try await provider.commitDetail(for: sha, in: repoRoot)
-                guard !Task.isCancelled else { return }
-                self.detailCommit = commit
-            } catch {
-                guard !Task.isCancelled else { return }
-                // Fall back to the summary-only commit from blame/history
-                if let anchor = selectionAnchor, let blame {
-                    self.detailCommit = blame.commits[anchor.commitHash]
-                } else {
-                    self.detailCommit = currentCommit
-                }
-            }
+            guard let commit = try? await provider.commitDetail(for: sha, in: repoRoot) else { return }
+            guard !Task.isCancelled, self.detailCommitHash == sha else { return }
+            self.commitDetailCache[sha] = commit
+            self.detailCommit = commit
         }
     }
 

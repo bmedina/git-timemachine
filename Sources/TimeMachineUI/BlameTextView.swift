@@ -189,9 +189,7 @@ struct BlameTextView: View {
                 }
                 .onChange(of: scrollToLine) { _, newValue in
                     if let lineId = newValue {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            proxy.scrollTo(lineId, anchor: nil)
-                        }
+                        proxy.scrollTo(lineId, anchor: nil)
                         scrollController?.setAnchor(lineId)
                         onScrollComplete()
                     }

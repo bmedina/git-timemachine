@@ -11,6 +11,20 @@ struct CommitDetailView: View {
         return f
     }()
 
+    private static let bodyDisplayLimit = 2000
+
+    private var displayBody: String {
+        guard commit.body.count > Self.bodyDisplayLimit else { return commit.body }
+        let truncated = String(commit.body.prefix(Self.bodyDisplayLimit))
+        // Trim to the last newline so we don't cut mid-line
+        let cutPoint = truncated.lastIndex(of: "\n") ?? truncated.endIndex
+        return String(truncated[..<cutPoint])
+    }
+
+    private var isTruncated: Bool {
+        commit.body.count > Self.bodyDisplayLimit
+    }
+
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 6) {
@@ -32,10 +46,16 @@ struct CommitDetailView: View {
                     .font(.headline)
 
                 if !commit.body.isEmpty {
-                    Text(commit.body)
+                    Text(displayBody)
                         .font(.system(.body, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
+
+                    if isTruncated {
+                        Text("… \(commit.body.count - displayBody.count) more characters")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
             }
             .padding(10)

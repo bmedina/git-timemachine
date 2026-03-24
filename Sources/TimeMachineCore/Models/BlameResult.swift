@@ -5,20 +5,40 @@ public struct BlameResult: Sendable {
     public let filePath: String
     public let lines: [BlameLine]
     public let commits: [String: Commit]  // SHA -> Commit lookup
+    public let dateRange: ClosedRange<Date>
+    public let groups: [BlameGroup]
 
-    public var dateRange: ClosedRange<Date> {
-        guard let minDate = lines.map(\.authorDate).min(),
-              let maxDate = lines.map(\.authorDate).max() else {
+    public init(
+        commitHash: String,
+        filePath: String,
+        lines: [BlameLine],
+        commits: [String: Commit]
+    ) {
+        self.commitHash = commitHash
+        self.filePath = filePath
+        self.lines = lines
+        self.commits = commits
+        self.dateRange = BlameResult.computeDateRange(lines: lines)
+        self.groups = BlameResult.computeGroups(lines: lines)
+    }
+
+    private static func computeDateRange(lines: [BlameLine]) -> ClosedRange<Date> {
+        var minDate: Date?
+        var maxDate: Date?
+        for line in lines {
+            let d = line.authorDate
+            if minDate == nil || d < minDate! { minDate = d }
+            if maxDate == nil || d > maxDate! { maxDate = d }
+        }
+        guard let lo = minDate, let hi = maxDate else {
             let now = Date()
             return now...now
         }
-        if minDate == maxDate {
-            return minDate...minDate.addingTimeInterval(1)
-        }
-        return minDate...maxDate
+        if lo == hi { return lo...lo.addingTimeInterval(1) }
+        return lo...hi
     }
 
-    public var groups: [BlameGroup] {
+    private static func computeGroups(lines: [BlameLine]) -> [BlameGroup] {
         var result: [BlameGroup] = []
         var currentLines: [BlameLine] = []
         var currentHash: String?
@@ -50,17 +70,5 @@ public struct BlameResult: Sendable {
             ))
         }
         return result
-    }
-
-    public init(
-        commitHash: String,
-        filePath: String,
-        lines: [BlameLine],
-        commits: [String: Commit]
-    ) {
-        self.commitHash = commitHash
-        self.filePath = filePath
-        self.lines = lines
-        self.commits = commits
     }
 }
