@@ -66,6 +66,47 @@ private struct PreloadProgressView: View {
     }
 }
 
+private struct KeyboardNavigation: ViewModifier {
+    let viewModel: TimeMachineViewModel
+    let scrollController: BlameScrollController
+
+    func body(content: Content) -> some View {
+        content
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow,
+                               .home, .end, .escape, .pageUp, .pageDown, .space],
+                        action: handleKeyPress)
+    }
+
+    private func handleKeyPress(_ press: KeyPress) -> KeyPress.Result {
+        // macOS automatically adds .numericPad and .function to arrow keys, Home, End, Page Up/Down.
+        // Strip both so our patterns can match on just the meaningful modifiers.
+        let modifiers = press.modifiers.subtracting([.numericPad, .function])
+switch (press.key, modifiers) {
+        // Slider navigation
+        case (.leftArrow,  []):        viewModel.stepSlider(by: -1)
+        case (.rightArrow, []):        viewModel.stepSlider(by: 1)
+        case (.leftArrow,  .command):  viewModel.jumpSliderToStart()
+        case (.rightArrow, .command):  viewModel.jumpSliderToEnd()
+        // Group selection
+        case (.upArrow,    []):        viewModel.stepGroup(by: -1)
+        case (.downArrow,  []):        viewModel.stepGroup(by: 1)
+        case (.escape,     []):        viewModel.clearSelection()
+        // Scroll to top/bottom
+        case (.home,       []):        scrollController.scrollToTop()
+        case (.end,        []):        scrollController.scrollToBottom()
+        case (.upArrow,    .command):  scrollController.scrollToTop()
+        case (.downArrow,  .command):  scrollController.scrollToBottom()
+        // Page scrolling
+        case (.pageUp,     []):        scrollController.pageUp()
+        case (.pageDown,   []):        scrollController.pageDown()
+        case (.space,      []):        scrollController.pageDown()
+        case (.space,      .shift):    scrollController.pageUp()
+        default: return .ignored
+        }
+        return .handled
+    }
+}
+
 public struct TimeMachineView: View {
     @State private var viewModel: TimeMachineViewModel
     @State private var detailHeight: CGFloat = 100
@@ -108,6 +149,7 @@ public struct TimeMachineView: View {
                     BlameTextView(
                         blame: blame,
                         font: fontConfig.font,
+                        rowHeight: fontConfig.size + 6,
                         selectedGroupId: viewModel.selectedGroupId,
                         scrollToLine: viewModel.shouldScrollToSelection ? viewModel.selectedDisplayLine : nil,
                         scrollController: scrollController,
@@ -120,6 +162,7 @@ public struct TimeMachineView: View {
                             BlameTextView(
                                 blame: stale,
                                 font: fontConfig.font,
+                                rowHeight: fontConfig.size + 6,
                                 selectedGroupId: nil,
                                 scrollToLine: nil,
                                 onLineTap: { _ in },
@@ -161,34 +204,7 @@ public struct TimeMachineView: View {
         .focusEffectDisabled()
         .focused($isViewFocused)
         .navigationTitle(viewModel.fileName)
-        .onKeyPress(.leftArrow) {
-            viewModel.stepSlider(by: -1)
-            return .handled
-        }
-        .onKeyPress(.rightArrow) {
-            viewModel.stepSlider(by: 1)
-            return .handled
-        }
-        .onKeyPress(.escape) {
-            viewModel.clearSelection()
-            return .handled
-        }
-        .onKeyPress(.upArrow) {
-            viewModel.stepGroup(by: -1)
-            return .handled
-        }
-        .onKeyPress(.downArrow) {
-            viewModel.stepGroup(by: 1)
-            return .handled
-        }
-        .onKeyPress(.home) {
-            scrollController.scrollToTop()
-            return .handled
-        }
-        .onKeyPress(.end) {
-            scrollController.scrollToBottom()
-            return .handled
-        }
+        .modifier(KeyboardNavigation(viewModel: viewModel, scrollController: scrollController))
         .task {
             await viewModel.loadHistory()
             isViewFocused = true

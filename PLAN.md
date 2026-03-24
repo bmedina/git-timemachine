@@ -397,5 +397,6 @@ Loading indicator while blame computes.
 **Validates:** Feels like a real tool, handles edge cases.
 
 ### Future features
+- Multi-doc support
 - Color the slider for how long the current selection is alive
 - Separate commit details for current commit vs. selected section

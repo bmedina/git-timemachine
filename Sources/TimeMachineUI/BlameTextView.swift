@@ -82,25 +82,69 @@ class BlameScrollController {
     enum Command: Equatable {
         case top
         case bottom
+        case scrollTo(row: Int, anchor: UnitPointKey)
+    }
+
+    /// Wrapper to make UnitPoint Equatable for the Command enum.
+    enum UnitPointKey: Equatable {
+        case top, bottom, center, none
+        var unitPoint: UnitPoint? {
+            switch self {
+            case .top: .top
+            case .bottom: .bottom
+            case .center: .center
+            case .none: nil
+            }
+        }
     }
 
     fileprivate(set) var pending: (command: Command, seq: Int)?
     private var seq = 0
 
+    /// Approximate row ID currently at the top of the viewport.
+    var currentAnchorRow: Int = 1
+    /// Total number of rows in the blame view.
+    var totalRows: Int = 0
+    /// Estimated number of rows visible in the viewport.
+    var visibleRows: Int = 30
+
     func scrollToTop() {
-        seq += 1
-        pending = (.top, seq)
+        currentAnchorRow = 1
+        emit(.top)
     }
 
     func scrollToBottom() {
+        currentAnchorRow = max(1, totalRows - visibleRows + 1)
+        emit(.bottom)
+    }
+
+    func pageDown() {
+        let target = min(currentAnchorRow + visibleRows, totalRows)
+        currentAnchorRow = target
+        emit(.scrollTo(row: target, anchor: .top))
+    }
+
+    func pageUp() {
+        let target = max(1, currentAnchorRow - visibleRows)
+        currentAnchorRow = target
+        emit(.scrollTo(row: target, anchor: .top))
+    }
+
+    /// Update the anchor without scrolling (e.g. when selection-driven scroll happens).
+    func setAnchor(_ row: Int) {
+        currentAnchorRow = max(1, min(row, totalRows))
+    }
+
+    private func emit(_ command: Command) {
         seq += 1
-        pending = (.bottom, seq)
+        pending = (command, seq)
     }
 }
 
 struct BlameTextView: View {
     let blame: BlameResult
     let font: Font
+    let rowHeight: CGFloat
     let selectedGroupId: Int?
     let scrollToLine: Int?
     var scrollController: BlameScrollController?
@@ -110,50 +154,70 @@ struct BlameTextView: View {
     var body: some View {
         let rows = BlameRow.flatten(blame.groups)
         let dateRange = blame.dateRange
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(rows) { row in
-                        BlameLineRow(
-                            line: row.line,
-                            isGroupStart: row.isGroupStart,
-                            showSeparator: row.showSeparator,
-                            dateRange: dateRange,
-                            font: font,
-                            isSelected: row.groupId == selectedGroupId,
-                            onTap: { onLineTap(row.line) }
-                        )
-                        .id(row.id)
+        GeometryReader { geo in
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(rows) { row in
+                            BlameLineRow(
+                                line: row.line,
+                                isGroupStart: row.isGroupStart,
+                                showSeparator: row.showSeparator,
+                                dateRange: dateRange,
+                                font: font,
+                                isSelected: row.groupId == selectedGroupId,
+                                onTap: { onLineTap(row.line) }
+                            )
+                            .id(row.id)
+                        }
                     }
                 }
-            }
-            .onAppear {
-                if let lineId = scrollToLine {
-                    proxy.scrollTo(lineId, anchor: nil)
-                    onScrollComplete()
-                }
-            }
-            .onChange(of: scrollToLine) { _, newValue in
-                if let lineId = newValue {
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                .onAppear {
+                    updateMetrics(viewHeight: geo.size.height, rowCount: rows.count)
+                    if let lineId = scrollToLine {
                         proxy.scrollTo(lineId, anchor: nil)
+                        onScrollComplete()
                     }
-                    onScrollComplete()
                 }
-            }
-            .onChange(of: scrollController?.pending?.seq) {
-                guard let command = scrollController?.pending?.command else { return }
-                switch command {
-                case .top:
-                    if let first = rows.first {
-                        proxy.scrollTo(first.id, anchor: .top)
+                .onChange(of: geo.size.height) {
+                    updateMetrics(viewHeight: geo.size.height, rowCount: rows.count)
+                }
+                .onChange(of: rows.count) {
+                    updateMetrics(viewHeight: geo.size.height, rowCount: rows.count)
+                }
+                .onChange(of: scrollToLine) { _, newValue in
+                    if let lineId = newValue {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            proxy.scrollTo(lineId, anchor: nil)
+                        }
+                        scrollController?.setAnchor(lineId)
+                        onScrollComplete()
                     }
-                case .bottom:
-                    if let last = rows.last {
-                        proxy.scrollTo(last.id, anchor: .bottom)
+                }
+                .onChange(of: scrollController?.pending?.seq) {
+                    guard let command = scrollController?.pending?.command else { return }
+                    switch command {
+                    case .top:
+                        if let first = rows.first {
+                            proxy.scrollTo(first.id, anchor: .top)
+                        }
+                    case .bottom:
+                        if let last = rows.last {
+                            proxy.scrollTo(last.id, anchor: .bottom)
+                        }
+                    case .scrollTo(let row, let anchorKey):
+                        let clampedRow = max(rows.first?.id ?? 1, min(row, rows.last?.id ?? 1))
+                        proxy.scrollTo(clampedRow, anchor: anchorKey.unitPoint)
                     }
                 }
             }
         }
+    }
+
+    private func updateMetrics(viewHeight: CGFloat, rowCount: Int) {
+        guard let controller = scrollController else { return }
+        controller.totalRows = rowCount
+        let estimated = max(1, Int(viewHeight / rowHeight))
+        controller.visibleRows = estimated
     }
 }

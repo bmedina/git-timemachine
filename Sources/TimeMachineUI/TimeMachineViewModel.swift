@@ -99,6 +99,22 @@ public final class TimeMachineViewModel {
         sliderChanged(to: newIndex)
     }
 
+    /// Jump slider to the oldest commit.
+    public func jumpSliderToStart() {
+        guard history != nil, Int(currentIndex) != 0 else { return }
+        currentIndex = 0
+        sliderChanged(to: 0)
+    }
+
+    /// Jump slider to the newest commit.
+    public func jumpSliderToEnd() {
+        guard let history else { return }
+        let maxIdx = history.sliderMaxIndex
+        guard Int(currentIndex) != maxIdx else { return }
+        currentIndex = Double(maxIdx)
+        sliderChanged(to: maxIdx)
+    }
+
     /// Called when the slider moves. Debounces rapid changes to avoid
     /// spawning a git process for every intermediate slider position.
     public func sliderChanged(to index: Int) {
