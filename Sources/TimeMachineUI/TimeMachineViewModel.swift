@@ -196,7 +196,10 @@ public final class TimeMachineViewModel {
 
     // MARK: - Preloading
 
-    /// Eagerly preloads blame for all commits in the background.
+    /// Eagerly preloads blame for all commits in the background, running up to
+    /// `preloadConcurrency` git-blame processes at once.
+    private let preloadConcurrency = 8
+
     private func startPreloading(history: FileHistory) {
         preloadTask?.cancel()
 
@@ -206,41 +209,43 @@ public final class TimeMachineViewModel {
         isPreloading = true
 
         preloadTask = Task {
-            // Preload from newest to oldest (user is most likely to scrub near current position)
-            for sliderIndex in stride(from: history.sliderMaxIndex, through: 0, by: -1) {
-                guard !Task.isCancelled else { break }
-                let entry = history.entry(atSliderIndex: sliderIndex)
+            // Iterate newest → oldest so the commits the user is most likely to
+            // scrub to become available first.
+            var iterator = stride(from: history.sliderMaxIndex, through: 0, by: -1).makeIterator()
 
-                // Skip if already cached
-                if await cache.get(commitHash: entry.commit.id, filePath: entry.filePath) != nil {
-                    self.preloadCompleted += 1
-                    continue
+            await withTaskGroup(of: Void.self) { group in
+                // Seed the initial batch of concurrent tasks.
+                for _ in 0..<min(preloadConcurrency, total) {
+                    guard let idx = iterator.next() else { break }
+                    let entry = history.entry(atSliderIndex: idx)
+                    group.addTask { await self.preloadBlame(entry: entry) }
                 }
 
-                // Load and cache blame + commit details, silently ignore errors
-                if let result = try? await provider.blame(
-                    for: entry.filePath,
-                    at: entry.commit.id,
-                    in: repoRoot
-                ) {
+                // As each task finishes, update progress, refresh lifetime bands
+                // periodically, then spawn the next pending commit.
+                for await _ in group {
                     guard !Task.isCancelled else { break }
-                    await cache.set(result, commitHash: entry.commit.id, filePath: entry.filePath)
+                    preloadCompleted += 1
+                    if selectedGroup != nil && preloadCompleted % 50 == 0 {
+                        computeSelectionLifetime()
+                    }
+                    guard let idx = iterator.next() else { continue }
+                    let entry = history.entry(atSliderIndex: idx)
+                    group.addTask { await self.preloadBlame(entry: entry) }
                 }
-                guard !Task.isCancelled else { break }
-                let sha = entry.commit.id
-                if self.commitDetailCache[sha] == nil,
-                   let detail = try? await provider.commitDetail(for: sha, in: repoRoot) {
-                    guard !Task.isCancelled else { break }
-                    self.commitDetailCache[sha] = detail
-                }
-                guard !Task.isCancelled else { break }
-                self.preloadCompleted += 1
             }
-            self.isPreloading = false
-            // Now that all blames are cached, compute lifetime if there's a selection
-            if self.selectedGroup != nil {
-                self.computeSelectionLifetime()
+
+            isPreloading = false
+            if selectedGroup != nil {
+                computeSelectionLifetime()
             }
+        }
+    }
+
+    private func preloadBlame(entry: FileHistoryEntry) async {
+        guard await cache.get(commitHash: entry.commit.id, filePath: entry.filePath) == nil else { return }
+        if let result = try? await provider.blame(for: entry.filePath, at: entry.commit.id, in: repoRoot) {
+            await cache.set(result, commitHash: entry.commit.id, filePath: entry.filePath)
         }
     }
 
@@ -333,11 +338,12 @@ public final class TimeMachineViewModel {
 
     // MARK: - Selection Lifetime
 
-    /// Computes the slider index range where the selected group's lines exist.
-    /// Only runs if preloading is complete (all blames cached).
+    /// Computes the slider index range where the selected group's lines exist,
+    /// based on whatever blames are currently cached. Updates progressively as
+    /// preloading fills the cache.
     private func computeSelectionLifetime() {
         lifetimeTask?.cancel()
-        guard let group = selectedGroup, let history, !isPreloading else {
+        guard let group = selectedGroup, let history else {
             selectionLifetime = []
             return
         }

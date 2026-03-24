@@ -396,11 +396,11 @@ Loading indicator while blame computes.
     blocks waiting to write; the termination handler never fires; the app hangs at the loading
     screen indefinitely. Fix: use `readabilityHandler` to drain the pipe continuously while the
     process runs, then read any remaining bytes in `terminationHandler`.
-  - **Parallel preloading** — replace sequential blame-for-all-commits with a `withTaskGroup`
+  - DONE: **Parallel preloading** — replace sequential blame-for-all-commits with a `withTaskGroup`
     bounded to 8 concurrent git processes. Speeds up background caching ~8x.
-  - **Remove commit detail preloading** from the preload loop — details are fetched on-demand
+  - DONE: **Remove commit detail preloading** from the preload loop — details are fetched on-demand
     already; preloading them doubles the background work for no visible gain.
-  - **Incremental lifetime bands** — update selection lifetime progressively as blames are
+  - DONE: **Incremental lifetime bands** — update selection lifetime progressively as blames are
     cached, rather than waiting for 100% preload completion.
 - Context menus
   - Copy commit hash
