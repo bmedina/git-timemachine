@@ -200,7 +200,7 @@ public final class TimeMachineViewModel {
 
     /// Eagerly preloads blame for all commits in the background, running up to
     /// `preloadConcurrency` git-blame processes at once.
-    private let preloadConcurrency = 8
+    private let preloadConcurrency = ProcessInfo.processInfo.activeProcessorCount
 
     private func startPreloading(history: FileHistory) {
         preloadTask?.cancel()
