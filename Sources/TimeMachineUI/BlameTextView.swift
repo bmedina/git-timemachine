@@ -10,6 +10,8 @@ struct BlameLineRow: View {
     let isSelected: Bool
     let onTap: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         HStack(spacing: 0) {
             GutterView(
@@ -37,7 +39,7 @@ struct BlameLineRow: View {
         .background(
             isSelected
                 ? Color.accentColor.opacity(0.25)
-                : ColorMapping.backgroundColor(for: line.authorDate, in: dateRange)
+                : ColorMapping.backgroundColor(for: line.authorDate, in: dateRange, colorScheme: colorScheme)
         )
         .overlay(alignment: .top) {
             if showSeparator {
