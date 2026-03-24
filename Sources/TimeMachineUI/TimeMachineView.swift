@@ -180,7 +180,7 @@ public struct TimeMachineView: View {
                             )
                             .opacity(0.3)
                         }
-                        ProgressView("Loading…")
+                        ProgressView(viewModel.loadingMessage ?? "Loading…")
                     }
                 } else if let error = viewModel.error {
                     Spacer()

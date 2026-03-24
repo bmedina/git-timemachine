@@ -9,8 +9,11 @@ public final class TimeMachineViewModel {
     public var blame: BlameResult?
     public var staleBlame: BlameResult?
     public var currentCommit: Commit?
-    public var isLoading: Bool = false
+    /// Non-nil while a loading operation is in progress; the string is shown in the UI.
+    public var loadingMessage: String? = nil
     public var isBlameLoading: Bool = false
+
+    public var isLoading: Bool { loadingMessage != nil && !isBlameLoading }
     public var error: String?
     public var fileName: String = ""
 
@@ -68,7 +71,7 @@ public final class TimeMachineViewModel {
     }
 
     public func loadHistory() async {
-        isLoading = true
+        loadingMessage = "Running git log…"
         error = nil
         do {
             let hist = try await provider.fileHistory(for: relativePath, in: repoRoot)
@@ -77,6 +80,7 @@ public final class TimeMachineViewModel {
 
             // Fetch initial blame before touching any published state so the
             // slider, blame view, and detail panel all appear in one layout pass.
+            loadingMessage = "Running git blame…"
             let initialBlame = try await provider.blame(
                 for: entry.filePath,
                 at: entry.commit.id,
@@ -96,7 +100,7 @@ public final class TimeMachineViewModel {
         } catch {
             self.error = error.localizedDescription
         }
-        isLoading = false
+        loadingMessage = nil
     }
 
     /// Steps the slider by the given delta (e.g. -1 for left, +1 for right).
