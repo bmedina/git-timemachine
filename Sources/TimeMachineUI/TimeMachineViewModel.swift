@@ -208,6 +208,28 @@ public final class TimeMachineViewModel {
         }
     }
 
+    /// Steps the group selection by the given delta (-1 for up, +1 for down).
+    /// Does nothing if no group is currently selected.
+    public func stepGroup(by delta: Int) {
+        guard let blame, let currentGroupId = selectedGroupId else { return }
+        let groups = blame.groups
+        guard let currentIndex = groups.firstIndex(where: { $0.id == currentGroupId }) else { return }
+        let newIndex = currentIndex + delta
+        guard newIndex >= 0 && newIndex < groups.count else { return }
+
+        let newGroup = groups[newIndex]
+        let firstLine = newGroup.lines[0]
+        selectionAnchor = SelectionAnchor(
+            commitHash: firstLine.commitHash,
+            originalLineNumber: firstLine.originalLineNumber
+        )
+        selectedDisplayLine = firstLine.id
+        selectedGroupId = newGroup.id
+        selectionMissing = false
+        shouldScrollToSelection = true
+        loadDetailCommit()
+    }
+
     /// Called when a blame line is tapped. Sets the selection anchor.
     public func selectLine(_ line: BlameLine) {
         let anchor = SelectionAnchor(

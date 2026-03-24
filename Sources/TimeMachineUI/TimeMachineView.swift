@@ -167,6 +167,14 @@ public struct TimeMachineView: View {
             viewModel.stepSlider(by: 1)
             return .handled
         }
+        .onKeyPress(.upArrow) {
+            viewModel.stepGroup(by: -1)
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            viewModel.stepGroup(by: 1)
+            return .handled
+        }
         .task {
             await viewModel.loadHistory()
             isViewFocused = true
