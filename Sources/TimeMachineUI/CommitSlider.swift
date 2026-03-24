@@ -27,10 +27,10 @@ struct CommitSlider: View {
 
                             RoundedRectangle(cornerRadius: 3)
                                 .fill(Color.accentColor.opacity(0.25))
-                                .frame(width: max(barWidth, 4), height: 20)
+                                .frame(width: max(barWidth, 4), height: 10)
                                 .offset(x: barX)
                         }
-                        .frame(height: 20)
+                        .frame(height: 10)
                     }
                     Slider(
                         value: $currentIndex,
