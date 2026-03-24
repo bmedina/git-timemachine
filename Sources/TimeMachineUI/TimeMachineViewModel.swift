@@ -80,15 +80,26 @@ public final class TimeMachineViewModel {
         error = nil
         do {
             let hist = try await provider.fileHistory(for: relativePath, in: repoRoot)
-            history = hist
-            // Start at newest commit
             let maxIdx = hist.sliderMaxIndex
-            currentIndex = Double(maxIdx)
             let entry = hist.entry(atSliderIndex: maxIdx)
+
+            // Fetch initial blame before touching any published state so the
+            // slider, blame view, and detail panel all appear in one layout pass.
+            let initialBlame = try await provider.blame(
+                for: entry.filePath,
+                at: entry.commit.id,
+                in: repoRoot
+            )
+            await cache.set(initialBlame, commitHash: entry.commit.id, filePath: entry.filePath)
+
+            // Assign everything synchronously — SwiftUI batches into one render.
+            history = hist
+            currentIndex = Double(maxIdx)
             currentCommit = entry.commit
             fileName = (entry.filePath as NSString).lastPathComponent
+            blame = initialBlame
+
             loadDetailCommit()
-            await loadBlame(forIndex: maxIdx)
             startPreloading(history: hist)
         } catch {
             self.error = error.localizedDescription
