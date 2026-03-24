@@ -160,10 +160,12 @@ public final class TimeMachineViewModel {
             return
         }
 
-        // Preserve old blame as a faded visual placeholder; clear the real one.
-        // Keep selectedGroup so resolveSelection can match it after load.
+        // Preserve the last successfully loaded blame as a faded placeholder so
+        // the view never collapses to a bare spinner. If blame is already nil
+        // (e.g. the previous load was also cancelled mid-flight), keep whatever
+        // staleBlame already holds rather than clearing it.
         selectedDisplayLine = nil
-        staleBlame = blame
+        if blame != nil { staleBlame = blame }
         blame = nil
         isBlameLoading = true
         error = nil
