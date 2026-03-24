@@ -384,12 +384,12 @@ Loading indicator while blame computes.
 ### Slice 7: Polish
 
 **Delivers:** Arrow keys step through commits. Error states handled gracefully. UX polish.
+- Dark mode support (white text, darker greens?)
 - Context menus
   - Copy commit hash
   - View PR on Github
 - Main menu items
   - Diff against previous version (launch in git difftool)
-- Dark mode support (white text, darker greens?)
 - Handle edge cases: empty files, binary files (warning), files with no history
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
@@ -400,3 +400,4 @@ Loading indicator while blame computes.
 - Multi-doc support
 - Color the slider for how long the current selection is alive
 - Separate commit details for current commit vs. selected section
+- Color legend
