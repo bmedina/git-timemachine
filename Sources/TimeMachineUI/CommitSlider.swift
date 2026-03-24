@@ -33,13 +33,21 @@ struct CommitSlider: View {
                         }
                         .frame(height: 10)
                     }
-                    Slider(
-                        value: $currentIndex,
-                        in: 0...Double(max(1, maxIndex)),
-                        step: 1
-                    )
-                    .onChange(of: currentIndex) { _, newValue in
-                        onChange(Int(newValue))
+                    // Hide tick marks when there are too many commits to render
+                    // them legibly. Past this threshold, omit `step:` and snap
+                    // manually so the underlying NSSlider draws no tick marks.
+                    if maxIndex <= 64 {
+                        Slider(value: $currentIndex, in: 0...Double(maxIndex), step: 1)
+                            .onChange(of: currentIndex) { _, newValue in
+                                onChange(Int(newValue))
+                            }
+                    } else {
+                        Slider(value: $currentIndex, in: 0...Double(maxIndex))
+                            .onChange(of: currentIndex) { _, newValue in
+                                let snapped = newValue.rounded()
+                                if currentIndex != snapped { currentIndex = snapped }
+                                onChange(Int(snapped))
+                            }
                     }
                 }
                 Text("Newest")
