@@ -268,6 +268,7 @@ public struct TimeMachineView: View {
                             withAnimation(.easeIn(duration: 0.15)) {
                                 showFindBar = false
                             }
+                            viewModel.updateSearchQuery("")
                             isViewFocused = true
                         }
                     )
@@ -308,6 +309,7 @@ public struct TimeMachineView: View {
             scrollController: scrollController,
             onOpenGoToLine: {
                 findBarMode = .goToLine
+                viewModel.updateSearchQuery("")
                 withAnimation(.easeOut(duration: 0.2)) {
                     showFindBar = true
                 }
@@ -321,6 +323,7 @@ public struct TimeMachineView: View {
             onEscape: {
                 if showFindBar {
                     withAnimation(.easeIn(duration: 0.15)) { showFindBar = false }
+                    viewModel.updateSearchQuery("")
                     isViewFocused = true
                 } else {
                     viewModel.clearSelection()
