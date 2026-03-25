@@ -81,9 +81,9 @@ private struct KeyboardNavigation: ViewModifier {
     }
 
     private func handleKeyPress(_ press: KeyPress) -> KeyPress.Result {
-        // macOS automatically adds .numericPad to arrow keys, Home, End, Page Up/Down.
-        // Strip it so our patterns can match on just the meaningful modifiers.
-        let modifiers = press.modifiers.subtracting([.numericPad])
+        // Keep only user-visible modifiers; macOS injects .numericPad/.function into
+        // arrow/navigation keys automatically and those must not affect matching.
+        let modifiers = press.modifiers.intersection([.shift, .control, .option, .command])
 switch (press.key, modifiers) {
         // Slider navigation
         case (.leftArrow,  []):
