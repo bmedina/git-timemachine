@@ -412,7 +412,11 @@ public final class TimeMachineViewModel {
                 computeSelectionLifetime()
             }
         } else {
-            selectedGroup = nil
+            // Suppress the implicit slide-out animation — the group disappeared because
+            // the slider moved, not because the user deselected, so no transition wanted.
+            withAnimation(nil) {
+                selectedGroup = nil
+            }
             selectedDisplayLine = nil
             selectionLifetime = []
             lifetimeTask?.cancel()
