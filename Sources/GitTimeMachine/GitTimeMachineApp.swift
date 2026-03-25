@@ -1,102 +1,29 @@
 import AppKit
-import ArgumentParser
 import SwiftUI
 import TimeMachineCore
 import TimeMachineUI
 
 @main
-struct GitTimeMachineCommand: ParsableCommand {
-    static let configuration = CommandConfiguration(
-        commandName: "git-timemachine",
-        abstract: "A timelapse view for git file history"
-    )
+struct GitTimeMachineApp: App {
+    let viewModel: TimeMachineViewModel
 
-    @Argument(help: "Path to the file to view")
-    var filePath: String
-
-    mutating func run() throws {
-        // Resolve to absolute path
-        let absPath: String
-        if filePath.hasPrefix("/") {
-            absPath = filePath
-        } else {
-            absPath = FileManager.default.currentDirectoryPath + "/" + filePath
+    init() {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.count >= 2 else {
+            fputs("usage: git-timemachine <file>\n", stderr)
+            exit(1)
         }
-
-        // Launch the GUI
-        let app = NSApplication.shared
-        app.setActivationPolicy(.regular)
-
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable],
-            backing: .buffered,
-            defer: false
-        )
-
-        let fileName = (absPath as NSString).lastPathComponent
-        window.title = "Git TimeMachine — \(fileName)"
-        window.center()
-
-        let provider = GitCLI()
-        // run() is synchronous and called before NSApp.run(), so we are on the
-        // main thread — MainActor.assumeIsolated lets us construct @MainActor
-        // objects here and wire them together.
-        MainActor.assumeIsolated {
-            let viewModel = TimeMachineViewModel(provider: provider, filePath: absPath)
-            let view = TimeMachineView(viewModel: viewModel)
-            window.contentView = NSHostingView(rootView: view)
-            window.makeKeyAndOrderFront(nil)
-
-            let delegate = AppDelegate()
-            delegate.viewModel = viewModel
-            app.delegate = delegate
+        NSApplication.shared.setActivationPolicy(.regular)
+        let raw = args[1]
+        let filePath = raw.hasPrefix("/") ? raw : FileManager.default.currentDirectoryPath + "/" + raw
+        viewModel = MainActor.assumeIsolated {
+            TimeMachineViewModel(provider: GitCLI(), filePath: filePath)
         }
-        app.activate(ignoringOtherApps: true)
-        app.run()
-    }
-}
-
-
-@MainActor
-class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
-    var viewModel: TimeMachineViewModel?
-
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        let mainMenu = NSMenu()
-
-        // App menu
-        let appMenuItem = NSMenuItem()
-        let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Quit Git TimeMachine", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        appMenuItem.submenu = appMenu
-        mainMenu.addItem(appMenuItem)
-
-        // File menu
-        let fileMenuItem = NSMenuItem()
-        let fileMenu = NSMenu(title: "File")
-        let diffItem = NSMenuItem(title: "Diff Against Previous Version", action: #selector(diffAgainstPreviousVersion), keyEquivalent: "d")
-        fileMenu.addItem(diffItem)
-        fileMenu.addItem(NSMenuItem.separator())
-        fileMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        fileMenuItem.submenu = fileMenu
-        mainMenu.addItem(fileMenuItem)
-
-        NSApplication.shared.mainMenu = mainMenu
-    }
-
-    @objc func diffAgainstPreviousVersion() {
-        viewModel?.diffAgainstPreviousVersion()
-    }
-
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if menuItem.action == #selector(diffAgainstPreviousVersion) {
-            return viewModel?.canDiffAgainstPreviousVersion ?? false
+    var body: some Scene {
+        Window("Git TimeMachine", id: "main") {
+            TimeMachineView(viewModel: viewModel)
         }
-        return true
     }
 }

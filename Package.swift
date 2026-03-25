@@ -5,9 +5,7 @@ import PackageDescription
 let package = Package(
     name: "git-timemachine",
     platforms: [.macOS("15.0")],
-    dependencies: [
-        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.3.0"),
-    ],
+    dependencies: [],
     targets: [
         .target(
             name: "TimeMachineCore",
@@ -25,7 +23,6 @@ let package = Package(
             dependencies: [
                 "TimeMachineCore",
                 "TimeMachineUI",
-                .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
             path: "Sources/GitTimeMachine",
             swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]

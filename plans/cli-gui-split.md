@@ -98,6 +98,8 @@ Changes:
         Info.plist
     ```
   - `make install` — copies `.app` to `/Applications/`
+- Remove the explicit `NSApplication.shared.setActivationPolicy(.regular)` call
+  from `GitTimeMachineApp.init` — the bundle's `Info.plist` now handles this.
 - Update `architecture.md`.
 
 ### Commit 2B — Add CLI target embedded in the bundle

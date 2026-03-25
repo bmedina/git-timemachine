@@ -14,7 +14,6 @@ GitTimeMachine (executable)
 ```
 
 **Platform:** macOS 15+
-**Dependency:** swift-argument-parser (1.3.0+)
 
 ```
 Sources/
@@ -385,27 +384,29 @@ public enum GitTimeMachineError: LocalizedError {
 
 ## Entry Point
 
-`GitTimeMachineCommand` (swift-argument-parser) takes a file path argument.
-It resolves the path to absolute form, creates an `NSWindow` with `NSHostingView`,
-and runs `NSApplication`. All validation (file exists, git version ≥ 2.20, repo root)
-happens asynchronously inside `TimeMachineViewModel.validateAndLoad()`, triggered by
-`TimeMachineView.task`. Errors are shown in the UI rather than printed to stderr.
+`GitTimeMachineApp` is a SwiftUI `App` struct. Its `init` parses
+`ProcessInfo.processInfo.arguments` manually — if no file argument is provided it
+prints usage to stderr and exits. The file path is resolved to an absolute path,
+then `TimeMachineViewModel` is constructed via `MainActor.assumeIsolated` (safe
+because `App.init` runs on the main thread before the event loop starts).
+
+The `body` declares a single `Window` scene containing `TimeMachineView`. No
+`AppDelegate` is used. Menus (⌘D, ⌘W) will be restored in the next commit via
+SwiftUI `.commands {}`.
+
+`NSApplication.shared.setActivationPolicy(.regular)` is called explicitly in
+`init()` because without a proper `.app` bundle (e.g. when running via
+`swift run`), macOS defaults to a non-GUI activation policy and no window appears.
+
+All validation (file exists, git version ≥ 2.20, repo root) happens asynchronously
+inside `TimeMachineViewModel.validateAndLoad()`, triggered by `TimeMachineView.task`.
+Errors are shown in the UI rather than printed to stderr.
 
 Git version parsing and minimum-version enforcement live in `GitCLI.gitVersion()`;
 it throws `GitTimeMachineError.gitVersionTooOld` if git < 2.20 is found.
 
-`TimeMachineViewModel` is constructed in `run()` via `MainActor.assumeIsolated`
-(safe because `run()` is called on the main thread before `NSApp.run()`), then
-passed to both `TimeMachineView` (via its `init(viewModel:)`) and `AppDelegate`
-so the delegate can drive menu validation.
-
 `TimeMachineViewModel.init` accepts only `provider` and `filePath`; `repoRoot` and
 `relativePath` are populated by `validateAndLoad()` before `loadHistory()` is called.
-
-`AppDelegate` (`@MainActor`) builds the main menu and implements
-`NSMenuItemValidation`. Current menu items:
-- **App menu**: Quit (⌘Q)
-- **File menu**: Diff Against Previous Version (⌘D), Close Window (⌘W)
 
 ## Testing Strategy
 
