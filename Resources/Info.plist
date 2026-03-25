@@ -12,5 +12,16 @@
     <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
     <string>15.0</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>git-timemachine</string>
+            </array>
+            <key>CFBundleURLName</key>
+            <string>com.git-timemachine.open</string>
+        </dict>
+    </array>
 </dict>
 </plist>

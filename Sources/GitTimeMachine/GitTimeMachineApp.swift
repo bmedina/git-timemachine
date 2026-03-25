@@ -54,13 +54,16 @@ struct GitTimeMachineApp: App {
 
     init() {
         let args = ProcessInfo.processInfo.arguments
-        guard args.count >= 2 else {
-            fputs("usage: git-timemachine <file>\n", stderr)
-            exit(1)
-        }
         NSApplication.shared.setActivationPolicy(.regular)
-        let raw = args[1]
-        let filePath = raw.hasPrefix("/") ? raw : FileManager.default.currentDirectoryPath + "/" + raw
+        let filePath: String
+        if args.count >= 2 {
+            let raw = args[1]
+            filePath = raw.hasPrefix("/") ? raw : FileManager.default.currentDirectoryPath + "/" + raw
+        } else {
+            // Launched via URL scheme or directly from Finder with no file argument.
+            // Stay open and wait for .onOpenURL to deliver the file path.
+            filePath = ""
+        }
         viewModel = MainActor.assumeIsolated {
             TimeMachineViewModel(provider: GitCLI(), filePath: filePath)
         }
@@ -69,6 +72,13 @@ struct GitTimeMachineApp: App {
     var body: some Scene {
         Window("Git TimeMachine", id: "main") {
             TimeMachineView(viewModel: viewModel)
+                .onOpenURL { url in
+                    guard url.scheme == "git-timemachine",
+                          let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                          let fileParam = components.queryItems?.first(where: { $0.name == "file" })?.value
+                    else { return }
+                    viewModel.switchFile(to: fileParam)
+                }
         }
         .commands {
             TimeMachineCommands()

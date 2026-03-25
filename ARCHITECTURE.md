@@ -5,15 +5,12 @@ blame-annotated content at any point in its history, with a slider to travel thr
 
 ## Package Structure
 
-Four SPM targets; two executables embedded in the app bundle:
+Three SPM targets; one executable in the app bundle:
 
 ```
 GitTimeMachineApp (executable → GitTimeMachine in the bundle)
   └── TimeMachineUI (SwiftUI views + ViewModel)
         └── TimeMachineCore (models, git operations, protocol)
-
-git-timemachine (CLI executable → git-timemachine in the bundle)
-  └── Foundation only
 ```
 
 **Platform:** macOS 15+
@@ -21,9 +18,7 @@ git-timemachine (CLI executable → git-timemachine in the bundle)
 ```
 Sources/
   GitTimeMachine/
-    GitTimeMachineApp.swift         GUI entry point, window setup
-  CLI/
-    main.swift                      CLI entry point; resolves path, launches .app via `open`
+    GitTimeMachineApp.swift         GUI entry point, window setup, URL scheme handler
 Resources/
   AppIcon.icns                      App icon (copied from Time Machine.app)
   Info.plist                        Bundle metadata (identifier, name, icon, min OS)
@@ -395,14 +390,45 @@ public enum GitTimeMachineError: LocalizedError {
 ## Entry Point
 
 `GitTimeMachineApp` is a SwiftUI `App` struct. Its `init` parses
-`ProcessInfo.processInfo.arguments` manually — if no file argument is provided it
-prints usage to stderr and exits. The file path is resolved to an absolute path,
-then `TimeMachineViewModel` is constructed via `MainActor.assumeIsolated` (safe
-because `App.init` runs on the main thread before the event loop starts).
+`ProcessInfo.processInfo.arguments` manually. The file path (if provided) is
+resolved to an absolute path, then `TimeMachineViewModel` is constructed via
+`MainActor.assumeIsolated` (safe because `App.init` runs on the main thread
+before the event loop starts). If no file argument is present (launched via URL
+scheme or Finder), `filePath` is set to `""` and the app stays open, waiting
+for `.onOpenURL` to deliver the file.
 
 The `body` declares a single `Window` scene containing `TimeMachineView`, with
-`.commands { TimeMachineCommands() }` to add custom menu items. No `AppDelegate`
-is used.
+`.commands { TimeMachineCommands() }` to add custom menu items, and
+`.onOpenURL` to handle `git-timemachine://open?file=<encoded-path>` URLs.
+No `AppDelegate` is used.
+
+### URL Scheme
+
+The bundle registers the `git-timemachine` URL scheme via `CFBundleURLTypes` in
+`Info.plist`. The scheme is used by the installed CLI script (2D) to open or
+switch files in the running app:
+
+```
+git-timemachine://open?file=/absolute/path/to/file
+```
+
+The `.onOpenURL` handler in `GitTimeMachineApp` extracts the `file` query
+parameter and calls `viewModel.switchFile(to:)`. When the app is already
+running, macOS delivers the URL to the existing instance; when the app is not
+running, macOS launches it and delivers the URL after the window appears.
+
+### `switchFile(to:)`
+
+`TimeMachineViewModel.switchFile(to:)` is the clean "start over with a
+different file" operation:
+
+1. Cancels all in-flight tasks (blame, preload, debounce, selection lifetime,
+   commit detail, search debounce).
+2. Resets all published state (history, blame, selection, caches, errors,
+   search, preload progress).
+3. Creates a fresh `BlameCache` instance.
+4. Sets `filePath` and `fileName`.
+5. Spawns a `Task` to call `validateAndLoad()`.
 
 ### Menus
 
@@ -434,29 +460,23 @@ imports `TimeMachineUI` to access both.
 `swift run GitTimeMachineApp`), macOS defaults to a non-GUI activation policy and
 no window appears. When running from the bundle, the call is redundant but harmless.
 
-### CLI Entry Point
-
-`Sources/CLI/main.swift` (~30 lines, Foundation only):
-
-1. Validates that a file path argument was provided.
-2. Resolves it to an absolute path and checks the file exists (fast fail with a
-   clear error message).
-3. Locates the `.app` bundle by navigating three directories up from its own
-   executable path (`Contents/MacOS/git-timemachine` → `../../..`).
-4. Launches the GUI via `open <app-path> --args <absolute-file-path>` and exits.
-
-The CLI is embedded alongside the GUI executable:
+The bundle layout is:
 
 ```
 GitTimeMachine.app/
   Contents/
     MacOS/
-      GitTimeMachine       (GUI)
-      git-timemachine      (CLI)
+      GitTimeMachine       (GUI executable)
     Resources/
       AppIcon.icns
     Info.plist
 ```
+
+The command-line tool is a shell script installed to `/usr/local/bin/git-timemachine`
+by the in-app "Install Command Line Tool" menu item (see `CLIInstaller`). The script
+opens `git-timemachine://open?file=<encoded-path>` via the URL scheme, so macOS
+Launch Services finds the app wherever it lives. If the app is already running, the
+URL is delivered to the existing instance, which calls `switchFile(to:)`.
 
 All validation (file exists, git version ≥ 2.20, repo root) happens asynchronously
 inside `TimeMachineViewModel.validateAndLoad()`, triggered by `TimeMachineView.task`.

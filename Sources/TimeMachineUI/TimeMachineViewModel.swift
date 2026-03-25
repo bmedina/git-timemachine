@@ -78,10 +78,10 @@ public final class TimeMachineViewModel {
     }
 
     let provider: TimeMachineDataProvider
-    let filePath: String
+    var filePath: String
     private(set) var repoRoot: String = ""
     private(set) var relativePath: String = ""
-    private let cache = BlameCache()
+    private var cache = BlameCache()
 
     private var blameTask: Task<Void, Never>?
     private var debounceTask: Task<Void, Never>?
@@ -96,6 +96,7 @@ public final class TimeMachineViewModel {
 
     /// Validates the file, checks git version, resolves repo root, then loads history.
     public func validateAndLoad() async {
+        guard !filePath.isEmpty else { return }
         loadingMessage = "Checking git…"
         error = nil
 
@@ -571,6 +572,52 @@ public final class TimeMachineViewModel {
     private func rerunSearchIfNeeded() {
         guard !searchQuery.isEmpty else { return }
         runSearch()
+    }
+
+    /// Switches to a new file. Cancels all in-flight work, resets all state, and
+    /// starts loading the new file. Called by the `.onOpenURL` handler when a
+    /// `git-timemachine://open?file=...` URL is delivered to the running app.
+    public func switchFile(to newFilePath: String) {
+        blameTask?.cancel()
+        debounceTask?.cancel()
+        preloadTask?.cancel()
+        lifetimeTask?.cancel()
+        currentDetailTask?.cancel()
+        selectedDetailTask?.cancel()
+        searchDebounceTask?.cancel()
+
+        history = nil
+        currentIndex = 0
+        blame = nil
+        staleBlame = nil
+        currentCommit = nil
+        loadingMessage = nil
+        isBlameLoading = false
+        error = nil
+        selectedGroup = nil
+        selectedDisplayLine = nil
+        shouldScrollToSelection = false
+        currentDetailCommit = nil
+        selectedDetailCommit = nil
+        githubRepoURL = nil
+        selectionLifetime = []
+        preloadTotal = 0
+        preloadCompleted = 0
+        isPreloading = false
+        searchQuery = ""
+        lastSearchQuery = ""
+        searchMatches = []
+        currentSearchMatchIndex = -1
+        searchScrollTrigger = 0
+        commitDetailCache = [:]
+        repoRoot = ""
+        relativePath = ""
+        cache = BlameCache()
+
+        filePath = newFilePath
+        fileName = (newFilePath as NSString).lastPathComponent
+
+        Task { await validateAndLoad() }
     }
 
     /// True when there is a prior commit to diff against.
