@@ -414,8 +414,9 @@ Loading indicator while blame computes.
       covers most developers. If silent failure becomes a problem, watch the process's
       `terminationHandler` and surface stderr via the existing error banner.
 - DONE: Handle edge cases: empty files, binary files (warning), files with no history
-- Go to line
-- Search
+- DONE: Go to line
+- DONE: Search
+- Add menu items for go to line and search.
 - Fix scrolling with up/down arrows. Next BlameView should scroll fully into view.
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
