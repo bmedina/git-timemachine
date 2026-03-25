@@ -46,6 +46,7 @@ Sources/
     ColorMapping.swift              Date → green gradient background color
     FontConfig.swift                Configurable monospace font
     FindBarView.swift               Floating overlay bar (go-to-line, text search)
+    FocusedValues.swift             FocusedValues extension + TimeMachineViewActions for menu integration
 Tests/
   TimeMachineCoreTests/
     BlameParserTests.swift          Fixture-based porcelain parser tests
@@ -390,9 +391,34 @@ prints usage to stderr and exits. The file path is resolved to an absolute path,
 then `TimeMachineViewModel` is constructed via `MainActor.assumeIsolated` (safe
 because `App.init` runs on the main thread before the event loop starts).
 
-The `body` declares a single `Window` scene containing `TimeMachineView`. No
-`AppDelegate` is used. Menus (⌘D, ⌘W) will be restored in the next commit via
-SwiftUI `.commands {}`.
+The `body` declares a single `Window` scene containing `TimeMachineView`, with
+`.commands { TimeMachineCommands() }` to add custom menu items. No `AppDelegate`
+is used.
+
+### Menus
+
+`TimeMachineCommands` (a private `Commands` struct in the executable target) reads
+two focused values via `@FocusedValue`:
+
+- `\.timeMachineViewModel` — the active `TimeMachineViewModel`, used to enable/invoke
+  **File > Diff Against Previous Version (⌘D)**.
+- `\.timeMachineViewActions` — a `TimeMachineViewActions` struct of closures published
+  by `TimeMachineView` while focused; used to trigger the **Find menu** items
+  (Find… ⌘F, Find Next ⌘G, Find Previous ⇧⌘G).
+
+`TimeMachineView` publishes both focused values from its body via
+`.focusedValue(\.timeMachineViewModel, viewModel)` and
+`.focusedValue(\.timeMachineViewActions, ...)`. The `TimeMachineViewActions` closures
+capture view-local state (`showFindBar`, `findBarMode`) and ViewModel methods so that
+menu commands can open the find bar without the commands struct knowing about view
+internals.
+
+The `FocusedValues` extension and `TimeMachineViewActions` struct live in
+`Sources/TimeMachineUI/FocusedValues.swift`, exported from the `TimeMachineUI` module.
+`TimeMachineCommands` lives in the executable target (`GitTimeMachineApp.swift`) and
+imports `TimeMachineUI` to access both.
+
+⌘W (Close Window) is provided automatically by SwiftUI's `Window` scene.
 
 `NSApplication.shared.setActivationPolicy(.regular)` is called explicitly in
 `init()` because without a proper `.app` bundle (e.g. when running via

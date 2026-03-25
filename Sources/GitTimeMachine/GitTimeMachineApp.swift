@@ -3,6 +3,43 @@ import SwiftUI
 import TimeMachineCore
 import TimeMachineUI
 
+private struct TimeMachineCommands: Commands {
+    @FocusedValue(\.timeMachineViewModel) var viewModel: TimeMachineViewModel?
+    @FocusedValue(\.timeMachineViewActions) var actions: TimeMachineViewActions?
+
+    var body: some Commands {
+        CommandGroup(replacing: .undoRedo) { }
+
+        CommandGroup(replacing: .newItem) {
+            Button("Diff Against Previous Version") {
+                viewModel?.diffAgainstPreviousVersion()
+            }
+            .keyboardShortcut("d")
+            .disabled(viewModel?.canDiffAgainstPreviousVersion != true)
+        }
+
+        CommandMenu("Find") {
+            Button("Find…") {
+                actions?.openSearch()
+            }
+            .keyboardShortcut("f")
+            .disabled(actions == nil)
+
+            Button("Find Next") {
+                actions?.findNext()
+            }
+            .keyboardShortcut("g")
+            .disabled(actions == nil)
+
+            Button("Find Previous") {
+                actions?.findPrevious()
+            }
+            .keyboardShortcut("g", modifiers: [.shift, .command])
+            .disabled(actions == nil)
+        }
+    }
+}
+
 @main
 struct GitTimeMachineApp: App {
     let viewModel: TimeMachineViewModel
@@ -24,6 +61,9 @@ struct GitTimeMachineApp: App {
     var body: some Scene {
         Window("Git TimeMachine", id: "main") {
             TimeMachineView(viewModel: viewModel)
+        }
+        .commands {
+            TimeMachineCommands()
         }
     }
 }

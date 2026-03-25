@@ -302,6 +302,21 @@ public struct TimeMachineView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($isViewFocused)
+        .focusedValue(\.timeMachineViewModel, viewModel)
+        .focusedValue(\.timeMachineViewActions, TimeMachineViewActions(
+            openSearch: {
+                findBarMode = .search
+                viewModel.rerunSearchSilently()
+                withAnimation(.easeOut(duration: 0.2)) { showFindBar = true }
+            },
+            openGoToLine: {
+                findBarMode = .goToLine
+                viewModel.clearSearchHighlights()
+                withAnimation(.easeOut(duration: 0.2)) { showFindBar = true }
+            },
+            findNext: { viewModel.nextSearchMatch() },
+            findPrevious: { viewModel.previousSearchMatch() }
+        ))
         .navigationTitle(viewModel.fileName)
         .modifier(KeyboardNavigation(
             viewModel: viewModel,
