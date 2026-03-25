@@ -70,6 +70,7 @@ private struct KeyboardNavigation: ViewModifier {
     let viewModel: TimeMachineViewModel
     let scrollController: BlameScrollController
     let onOpenGoToLine: () -> Void
+    let onEscape: () -> Void
 
     func body(content: Content) -> some View {
         content
@@ -100,7 +101,7 @@ switch (press.key, modifiers) {
         // Group selection
         case (.upArrow,    []):        viewModel.stepGroup(by: -1)
         case (.downArrow,  []):        viewModel.stepGroup(by: 1)
-        case (.escape,     []):        viewModel.clearSelection()
+        case (.escape,     []):        onEscape()
         // Scroll to top/bottom
         case (.home,       []):        scrollController.scrollToTop()
         case (.end,        []):        scrollController.scrollToBottom()
@@ -127,7 +128,14 @@ public struct TimeMachineView: View {
     @State private var scrollController = BlameScrollController()
     @State private var showFindBar: Bool = false
     @State private var pulseLineId: Int? = nil
+    @State private var scrollerStyle: NSScroller.Style = NSScroller.preferredScrollerStyle
     @FocusState private var isViewFocused: Bool
+
+    private var scrollBarTrailingOffset: CGFloat {
+        scrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+            : 0
+    }
     private let fontConfig: FontConfig
 
     public init(provider: TimeMachineDataProvider, filePath: String, repoRoot: String, fontConfig: FontConfig = FontConfig()) {
@@ -240,9 +248,7 @@ public struct TimeMachineView: View {
                             pulseLineId = lineNumber
                             Task {
                                 try? await Task.sleep(for: .milliseconds(700))
-                                withAnimation(.easeOut(duration: 0.4)) {
-                                    pulseLineId = nil
-                                }
+                                pulseLineId = nil
                             }
                         },
                         onDismiss: {
@@ -252,6 +258,7 @@ public struct TimeMachineView: View {
                             isViewFocused = true
                         }
                     )
+                    .padding(.trailing, scrollBarTrailingOffset)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .zIndex(1)
                 }
@@ -278,10 +285,20 @@ public struct TimeMachineView: View {
             withAnimation(.easeOut(duration: 0.2)) {
                 showFindBar = true
             }
+        }, onEscape: {
+            if showFindBar {
+                withAnimation(.easeIn(duration: 0.15)) { showFindBar = false }
+                isViewFocused = true
+            } else {
+                viewModel.clearSelection()
+            }
         }))
         .task {
             await viewModel.loadHistory()
             isViewFocused = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
+            scrollerStyle = NSScroller.preferredScrollerStyle
         }
     }
 }

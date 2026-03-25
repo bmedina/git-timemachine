@@ -38,6 +38,7 @@ struct BlameLineRow: View {
     let onJumpToCommit: (String) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @State private var pulseOpacity: Double = 0
 
     var body: some View {
         HStack(spacing: 0) {
@@ -66,12 +67,22 @@ struct BlameLineRow: View {
                 isSelected
                     ? Color.accentColor.opacity(0.25)
                     : ColorMapping.backgroundColor(for: line.authorDate, in: dateRange, colorScheme: colorScheme)
-                if isPulsing {
-                    Color.yellow.opacity(0.45)
-                }
+                Color.yellow.opacity(pulseOpacity)
                 RightClickHandler(onRightClick: onRightClickSelect)
             }
         )
+        .onAppear {
+            if isPulsing { pulseOpacity = 0.45 }
+        }
+        .onChange(of: isPulsing) { _, newValue in
+            if newValue {
+                pulseOpacity = 0.45
+            } else {
+                withAnimation(.easeOut(duration: 0.5)) {
+                    pulseOpacity = 0
+                }
+            }
+        }
         .overlay(alignment: .top) {
             if showSeparator {
                 Rectangle()
@@ -309,9 +320,16 @@ struct BlameTextView: View {
                 case .bottom:
                     let maxOffset = max(0, CGFloat(rows.count) * rowHeight - geo.size.height)
                     scrollPos = ScrollPosition(y: maxOffset)
-                case .scrollTo(let row, _):
+                case .scrollTo(let row, let anchorKey):
                     let clampedRow = max(rows.first?.id ?? 1, min(row, rows.last?.id ?? 1))
-                    scrollPos = ScrollPosition(y: CGFloat(clampedRow - 1) * rowHeight)
+                    let rowY = CGFloat(clampedRow - 1) * rowHeight
+                    let offset: CGFloat
+                    if anchorKey == .center {
+                        offset = max(0, rowY - (geo.size.height - rowHeight) / 2)
+                    } else {
+                        offset = rowY
+                    }
+                    scrollPos = ScrollPosition(y: offset)
                 }
             }
         }

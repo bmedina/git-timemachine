@@ -48,9 +48,8 @@ struct FindBarView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .background(.regularMaterial)
         .shadow(color: .black.opacity(0.2), radius: 6, x: 0, y: 3)
-        .padding(10)
         .onAppear { isInputFocused = true }
     }
 
