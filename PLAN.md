@@ -413,7 +413,10 @@ Loading indicator while blame computes.
       On macOS with Xcode CLT installed git defaults to `opendiff` (FileMerge), which
       covers most developers. If silent failure becomes a problem, watch the process's
       `terminationHandler` and surface stderr via the existing error banner.
-- Handle edge cases: empty files, binary files (warning), files with no history
+- DONE: Handle edge cases: empty files, binary files (warning), files with no history
+- Go to line
+- Search
+- Fix scrolling with up/down arrows. Next BlameView should scroll fully into view.
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
 - Make real app with CLI that just launches the GUI app
@@ -425,6 +428,7 @@ Loading indicator while blame computes.
 - DONE: Color the slider for how long the current selection is alive
 - Separate commit details for current commit vs. selected section
 - Color legend
+- Better coloring (non-linear scale)
 
 ### Planned architectural evolution
 
