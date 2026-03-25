@@ -69,11 +69,13 @@ private struct PreloadProgressView: View {
 private struct KeyboardNavigation: ViewModifier {
     let viewModel: TimeMachineViewModel
     let scrollController: BlameScrollController
+    let onOpenGoToLine: () -> Void
 
     func body(content: Content) -> some View {
         content
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow,
-                               .home, .end, .escape, .pageUp, .pageDown, .space],
+                               .home, .end, .escape, .pageUp, .pageDown, .space,
+                               KeyEquivalent("l")],
                         action: handleKeyPress)
     }
 
@@ -109,6 +111,7 @@ switch (press.key, modifiers) {
         case (.pageDown,   []):        scrollController.pageDown()
         case (.space,      []):        scrollController.pageDown()
         case (.space,      .shift):    scrollController.pageUp()
+        case (KeyEquivalent("l"), .command): onOpenGoToLine()
         default: return .ignored
         }
         return .handled
@@ -122,6 +125,8 @@ public struct TimeMachineView: View {
     @State private var selectedDetailHeight: CGFloat = 40
     @State private var selectedDetailExpanded: Bool = false
     @State private var scrollController = BlameScrollController()
+    @State private var showFindBar: Bool = false
+    @State private var pulseLineId: Int? = nil
     @FocusState private var isViewFocused: Bool
     private let fontConfig: FontConfig
 
@@ -188,6 +193,7 @@ public struct TimeMachineView: View {
                         scrollToLine: viewModel.shouldScrollToSelection ? viewModel.selectedDisplayLine : nil,
                         scrollController: scrollController,
                         githubRepoURL: viewModel.githubRepoURL,
+                        pulseLineId: pulseLineId,
                         onLineTap: { line in viewModel.selectLine(line) },
                         onRightClickSelect: { line in viewModel.selectLineForContextMenu(line) },
                         onJumpToCommit: { hash in
@@ -224,6 +230,32 @@ public struct TimeMachineView: View {
                 }
 
             }
+            .overlay(alignment: .topTrailing) {
+                if showFindBar {
+                    FindBarView(
+                        mode: .goToLine,
+                        totalLines: viewModel.blame?.lines.count ?? 0,
+                        onGoToLine: { lineNumber in
+                            scrollController.scrollToLine(lineNumber)
+                            pulseLineId = lineNumber
+                            Task {
+                                try? await Task.sleep(for: .milliseconds(700))
+                                withAnimation(.easeOut(duration: 0.4)) {
+                                    pulseLineId = nil
+                                }
+                            }
+                        },
+                        onDismiss: {
+                            withAnimation(.easeIn(duration: 0.15)) {
+                                showFindBar = false
+                            }
+                            isViewFocused = true
+                        }
+                    )
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(1)
+                }
+            }
 
             // Selected commit detail (only when a blame group is selected)
             if let commit = viewModel.selectedDetailCommit, viewModel.selectedGroup != nil {
@@ -242,7 +274,11 @@ public struct TimeMachineView: View {
         .focusEffectDisabled()
         .focused($isViewFocused)
         .navigationTitle(viewModel.fileName)
-        .modifier(KeyboardNavigation(viewModel: viewModel, scrollController: scrollController))
+        .modifier(KeyboardNavigation(viewModel: viewModel, scrollController: scrollController, onOpenGoToLine: {
+            withAnimation(.easeOut(duration: 0.2)) {
+                showFindBar = true
+            }
+        }))
         .task {
             await viewModel.loadHistory()
             isViewFocused = true

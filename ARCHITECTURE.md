@@ -46,6 +46,7 @@ Sources/
     CommitDetailView.swift          Collapsible commit panel (current + selected), resizable when expanded
     ColorMapping.swift              Date → green gradient background color
     FontConfig.swift                Configurable monospace font
+    FindBarView.swift               Floating overlay bar (go-to-line; search in later slices)
 Tests/
   TimeMachineCoreTests/
     BlameParserTests.swift          Fixture-based porcelain parser tests
@@ -297,11 +298,26 @@ All key handlers live on `TimeMachineView` via `.onKeyPress`:
 |-----|--------|
 | Left/Right arrow | Step slider by 1 commit |
 | Up/Down arrow | Move group selection to adjacent group |
-| Escape | Clear selection |
+| Escape | Clear selection (or dismiss find bar when open) |
 | Home/End | Scroll to top/bottom of file |
+| Cmd+L | Open go-to-line bar |
 
 Focus is managed with `@FocusState` + `.focusable()` + `.focusEffectDisabled()`,
 requested after initial history load.
+
+## Find Bar
+
+`FindBarView` is a floating overlay anchored `topTrailing` of the blame content area,
+animated with `.move(edge: .top).combined(with: .opacity)`. Currently supports one mode:
+
+- **Go to line** (`Cmd+L`): accepts a line number, scrolls via `BlameScrollController.scrollToLine(_:)`,
+  then pulses the target line yellow for ~700ms. Dismiss with Enter, Go, or Escape.
+
+`pulseLineId: Int?` flows from `TimeMachineView` → `BlameTextView` → `BlameLineRow`.
+When non-nil and matching the row's line ID, a yellow overlay (`Color.yellow.opacity(0.45)`)
+is rendered in the background ZStack. The parent clears it with `withAnimation(.easeOut)` after the delay.
+
+Future modes: text search (Cmd+F) with match highlighting and next/prev navigation.
 
 ## Color Mapping
 

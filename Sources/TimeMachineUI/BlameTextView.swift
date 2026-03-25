@@ -31,6 +31,7 @@ struct BlameLineRow: View {
     let dateRange: ClosedRange<Date>
     let font: Font
     let isSelected: Bool
+    let isPulsing: Bool
     let githubRepoURL: URL?
     let onTap: () -> Void
     let onRightClickSelect: () -> Void
@@ -65,6 +66,9 @@ struct BlameLineRow: View {
                 isSelected
                     ? Color.accentColor.opacity(0.25)
                     : ColorMapping.backgroundColor(for: line.authorDate, in: dateRange, colorScheme: colorScheme)
+                if isPulsing {
+                    Color.yellow.opacity(0.45)
+                }
                 RightClickHandler(onRightClick: onRightClickSelect)
             }
         )
@@ -193,6 +197,12 @@ class BlameScrollController {
         capturedViewportY = lineY - scrollOffset
     }
 
+    func scrollToLine(_ row: Int) {
+        let clamped = max(1, min(row, totalRows))
+        currentAnchorRow = clamped
+        emit(.scrollTo(row: clamped, anchor: .center))
+    }
+
     func scrollToTop() {
         currentAnchorRow = 1
         emit(.top)
@@ -236,6 +246,7 @@ struct BlameTextView: View {
     let scrollToLine: Int?
     var scrollController: BlameScrollController?
     var githubRepoURL: URL?
+    var pulseLineId: Int? = nil
     let onLineTap: (BlameLine) -> Void
     let onRightClickSelect: (BlameLine) -> Void
     let onJumpToCommit: (String) -> Void
@@ -257,6 +268,7 @@ struct BlameTextView: View {
                             dateRange: dateRange,
                             font: font,
                             isSelected: row.groupId == selectedGroupId,
+                            isPulsing: row.id == pulseLineId,
                             githubRepoURL: githubRepoURL,
                             onTap: { onLineTap(row.line) },
                             onRightClickSelect: { onRightClickSelect(row.line) },
