@@ -141,10 +141,10 @@ public struct TimeMachineView: View {
     }
     private let fontConfig: FontConfig
 
-    public init(provider: TimeMachineDataProvider, filePath: String, fontConfig: FontConfig = FontConfig()) {
+    public init(provider: TimeMachineDataProvider, fileURL: URL, fontConfig: FontConfig = FontConfig()) {
         _viewModel = State(initialValue: TimeMachineViewModel(
             provider: provider,
-            filePath: filePath
+            fileURL: fileURL
         ))
         self.fontConfig = fontConfig
     }

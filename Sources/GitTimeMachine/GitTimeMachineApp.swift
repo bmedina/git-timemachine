@@ -3,12 +3,73 @@ import SwiftUI
 import TimeMachineCore
 import TimeMachineUI
 
+// MARK: - AppDelegate
+
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+}
+
+// MARK: - DocumentCoordinator
+
+/// Coordinates window creation across the app. Captures the `openWindow` action
+/// from SwiftUI and provides methods for opening files, showing the open panel,
+/// and handling URL scheme events.
+@Observable @MainActor
+private final class DocumentCoordinator {
+    var openWindowAction: OpenWindowAction?
+    private var didHandleLaunch = false
+
+    func captureOpenWindow(_ action: OpenWindowAction) {
+        openWindowAction = action
+    }
+
+    func handleLaunchIfNeeded() {
+        guard !didHandleLaunch else { return }
+        didHandleLaunch = true
+
+        let args = ProcessInfo.processInfo.arguments
+        if args.count >= 2 {
+            let raw = args[1]
+            let resolved = raw.hasPrefix("/")
+                ? raw
+                : FileManager.default.currentDirectoryPath + "/" + raw
+            openFile(at: URL(filePath: resolved))
+        } else {
+            openNewFileDialog()
+        }
+    }
+
+    func openFile(at fileURL: URL) {
+        openWindowAction?(value: fileURL)
+    }
+
+    func openNewFileDialog() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        openFile(at: url)
+    }
+
+    func handleOpenURL(_ url: URL) {
+        guard url.scheme == "git-timemachine",
+              let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let file = comps.queryItems?.first(where: { $0.name == "file" })?.value
+        else { return }
+        openFile(at: URL(filePath: file))
+    }
+}
+
 // MARK: - TimeMachineCommands
 
 private struct TimeMachineCommands: Commands {
     @FocusedValue(\.timeMachineViewModel) var viewModel: TimeMachineViewModel?
     @FocusedValue(\.timeMachineViewActions) var actions: TimeMachineViewActions?
     @FocusedValue(\.cliInstallerState) var installer: CLIInstallerState?
+    let coordinator: DocumentCoordinator
 
     var body: some Commands {
         CommandGroup(replacing: .undoRedo) { }
@@ -17,16 +78,16 @@ private struct TimeMachineCommands: Commands {
             Divider()
             if let installer {
                 if installer.status == .installed {
-                    Button("Command Line Tool Installed ✓") { }
+                    Button("Command Line Tool Installed \u{2713}") { }
                         .disabled(true)
                 } else if installer.status == .installedStale {
-                    Button("Update Command Line Tool…") {
+                    Button("Update Command Line Tool\u{2026}") {
                         Task { await installer.install() }
                     }
                     .disabled(installer.isInstalling)
                 } else {
                     // .notInstalled or .foreignBinary
-                    Button("Install Command Line Tool…") {
+                    Button("Install Command Line Tool\u{2026}") {
                         if installer.status == .foreignBinary {
                             installer.showForeignBinaryAlert = true
                         } else {
@@ -39,6 +100,13 @@ private struct TimeMachineCommands: Commands {
         }
 
         CommandGroup(replacing: .newItem) {
+            Button("Open\u{2026}") {
+                coordinator.openNewFileDialog()
+            }
+            .keyboardShortcut("o")
+
+            Divider()
+
             Button("Diff Against Previous Version") {
                 viewModel?.diffAgainstPreviousVersion()
             }
@@ -47,7 +115,7 @@ private struct TimeMachineCommands: Commands {
         }
 
         CommandMenu("Find") {
-            Button("Find…") {
+            Button("Find\u{2026}") {
                 actions?.openSearch()
             }
             .keyboardShortcut("f")
@@ -67,7 +135,7 @@ private struct TimeMachineCommands: Commands {
 
             Divider()
 
-            Button("Go to Line…") {
+            Button("Go to Line\u{2026}") {
                 actions?.openGoToLine()
             }
             .keyboardShortcut("l")
@@ -76,24 +144,24 @@ private struct TimeMachineCommands: Commands {
     }
 }
 
-// MARK: - MainWindowContent
+// MARK: - DocumentWindowContent
 
-/// Window content that wires up URL handling, install prompts, and focused values
-/// without requiring changes to `TimeMachineView`.
-private struct MainWindowContent: View {
-    let viewModel: TimeMachineViewModel
+/// Per-window content that creates its own ViewModel and wires up installer alerts.
+private struct DocumentWindowContent: View {
+    @State private var viewModel: TimeMachineViewModel
     @Bindable var installer: CLIInstallerState
+
+    init(fileURL: URL, installer: CLIInstallerState) {
+        self._viewModel = State(initialValue: TimeMachineViewModel(
+            provider: GitCLI(),
+            fileURL: fileURL
+        ))
+        self.installer = installer
+    }
 
     var body: some View {
         TimeMachineView(viewModel: viewModel)
             .focusedValue(\.cliInstallerState, installer)
-            .onOpenURL { url in
-                guard url.scheme == "git-timemachine",
-                      let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                      let fileParam = components.queryItems?.first(where: { $0.name == "file" })?.value
-                else { return }
-                viewModel.switchFile(to: fileParam)
-            }
             // Successful install confirmation
             .alert("Command Line Tool Installed", isPresented: $installer.showInstallSuccess) {
                 Button("OK", role: .cancel) { installer.showInstallSuccess = false }
@@ -126,36 +194,59 @@ private struct MainWindowContent: View {
     }
 }
 
+// MARK: - CoordinatorView
+
+/// Invisible view that captures `openWindow`, handles initial launch logic,
+/// and receives URL scheme events.
+private struct CoordinatorView: View {
+    let coordinator: DocumentCoordinator
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .task {
+                coordinator.captureOpenWindow(openWindow)
+                coordinator.handleLaunchIfNeeded()
+                // Hide the coordinator window — it exists only to capture openWindow
+                DispatchQueue.main.async {
+                    for window in NSApp.windows where window.identifier?.rawValue == "coordinator" {
+                        window.orderOut(nil)
+                    }
+                }
+            }
+            .onOpenURL { coordinator.handleOpenURL($0) }
+    }
+}
+
 // MARK: - GitTimeMachineApp
 
 @main
 struct GitTimeMachineApp: App {
-    let viewModel: TimeMachineViewModel
-    let installer = CLIInstallerState()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    private let installer = CLIInstallerState()
+    private let coordinator = DocumentCoordinator()
 
     init() {
-        let args = ProcessInfo.processInfo.arguments
         NSApplication.shared.setActivationPolicy(.regular)
-        let filePath: String
-        if args.count >= 2 {
-            let raw = args[1]
-            filePath = raw.hasPrefix("/") ? raw : FileManager.default.currentDirectoryPath + "/" + raw
-        } else {
-            // Launched via URL scheme or directly from Finder with no file argument.
-            // Stay open and wait for .onOpenURL to deliver the file path.
-            filePath = ""
-        }
-        viewModel = MainActor.assumeIsolated {
-            TimeMachineViewModel(provider: GitCLI(), filePath: filePath)
-        }
     }
 
     var body: some Scene {
-        Window("Git TimeMachine", id: "main") {
-            MainWindowContent(viewModel: viewModel, installer: installer)
+        // Invisible coordinator window — captures openWindow, handles launch + URL events
+        Window("", id: "coordinator") {
+            CoordinatorView(coordinator: coordinator)
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+
+        // Document windows — one per file
+        WindowGroup("Git TimeMachine", for: URL.self) { $fileURL in
+            if let fileURL {
+                DocumentWindowContent(fileURL: fileURL, installer: installer)
+            }
         }
         .commands {
-            TimeMachineCommands()
+            TimeMachineCommands(coordinator: coordinator)
         }
     }
 }

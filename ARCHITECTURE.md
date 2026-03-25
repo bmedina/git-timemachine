@@ -18,7 +18,7 @@ GitTimeMachineApp (executable → GitTimeMachine in the bundle)
 ```
 Sources/
   GitTimeMachine/
-    GitTimeMachineApp.swift         GUI entry point, window setup, URL scheme handler
+    GitTimeMachineApp.swift         App entry point, multi-document coordinator, window lifecycle
 Resources/
   AppIcon.icns                      App icon (copied from Time Machine.app)
   Info.plist                        Bundle metadata (identifier, name, icon, min OS)
@@ -390,58 +390,83 @@ public enum GitTimeMachineError: LocalizedError {
 
 ## Entry Point
 
-`GitTimeMachineApp` is a SwiftUI `App` struct. Its `init` parses
-`ProcessInfo.processInfo.arguments` manually. The file path (if provided) is
-resolved to an absolute path, then `TimeMachineViewModel` is constructed via
-`MainActor.assumeIsolated` (safe because `App.init` runs on the main thread
-before the event loop starts). If no file argument is present (launched via URL
-scheme or Finder), `filePath` is set to `""` and the app stays open, waiting
-for `.onOpenURL` to deliver the file.
+`GitTimeMachineApp` is a SwiftUI `App` struct with two scenes: a hidden
+coordinator `Window` and a `WindowGroup(for: String.self)` for document
+windows. Each file opens in its own window with an independent
+`TimeMachineViewModel`, `BlameCache`, and preload state — no state is shared
+between windows.
 
-The `body` declares a single `Window` scene containing `MainWindowContent` (a private
-view in the executable target), with `.commands { TimeMachineCommands() }` to add
-custom menu items. `MainWindowContent` wraps `TimeMachineView` and adds `.onOpenURL`
-handling, install-prompt `.alert()` modifiers, and `.focusedValue(\.cliInstallerState, …)`.
-No `AppDelegate` is used.
+### Multi-Document Architecture
+
+**`DocumentCoordinator`** (`@Observable @MainActor`) captures the `openWindow`
+environment action from the coordinator window and provides three entry points
+for creating new document windows:
+- `handleLaunchIfNeeded()` — parses CLI args; opens a file window or shows `NSOpenPanel`
+- `openNewFileDialog()` — shows `NSOpenPanel`, then opens a window for the chosen file
+- `handleOpenURL(_:)` — extracts the `file` query parameter and opens a window
+
+**`DocumentWindowContent`** (private View in the executable target) wraps
+`TimeMachineView` for each window. It creates its own `@State TimeMachineViewModel`
+from the window's file path string, and attaches installer alert modifiers and
+the `cliInstallerState` focused value.
+
+**`AppDelegate`** (`@NSApplicationDelegateAdaptor`) returns `false` from
+`applicationShouldTerminateAfterLastWindowClosed` so the app stays alive with
+just the menu bar when all windows are closed.
+
+**Coordinator Window:** A hidden `Window("", id: "coordinator")` with
+`.windowStyle(.hiddenTitleBar)` and `.windowResizability(.contentSize)`.
+Its `.task` captures `openWindow` into the `DocumentCoordinator` and triggers
+initial launch logic. Its `.onOpenURL` receives URL scheme events and opens
+new windows. The window is ordered out after capturing `openWindow`.
+
+`NSApplication.shared.setActivationPolicy(.regular)` is called in `App.init()`
+because without a proper `.app` bundle (e.g. when running via
+`swift run GitTimeMachineApp`), macOS defaults to a non-GUI activation policy
+and no window appears. When running from the bundle, the call is redundant
+but harmless.
+
+The bundle layout is:
+
+```
+GitTimeMachine.app/
+  Contents/
+    MacOS/
+      GitTimeMachine       (GUI executable)
+    Resources/
+      AppIcon.icns
+    Info.plist
+```
 
 ### URL Scheme
 
 The bundle registers the `git-timemachine` URL scheme via `CFBundleURLTypes` in
-`Info.plist`. The scheme is used by the installed CLI script (2D) to open or
-switch files in the running app:
+`Info.plist`. The scheme is used by the installed CLI script to open files in
+new windows:
 
 ```
 git-timemachine://open?file=/absolute/path/to/file
 ```
 
-The `.onOpenURL` handler in `GitTimeMachineApp` extracts the `file` query
-parameter and calls `viewModel.switchFile(to:)`. When the app is already
-running, macOS delivers the URL to the existing instance; when the app is not
-running, macOS launches it and delivers the URL after the window appears.
-
-### `switchFile(to:)`
-
-`TimeMachineViewModel.switchFile(to:)` is the clean "start over with a
-different file" operation:
-
-1. Cancels all in-flight tasks (blame, preload, debounce, selection lifetime,
-   commit detail, search debounce).
-2. Resets all published state (history, blame, selection, caches, errors,
-   search, preload progress).
-3. Creates a fresh `BlameCache` instance.
-4. Sets `filePath` and `fileName`.
-5. Spawns a `Task` to call `validateAndLoad()`.
+The `.onOpenURL` handler on the coordinator window extracts the `file` query
+parameter and calls `DocumentCoordinator.openFile(at:)`, which calls
+`openWindow(value: path)`. When the app is
+already running, macOS delivers the URL to the existing instance; when not
+running, macOS launches it and delivers the URL after the coordinator window
+appears.
 
 ### Menus
 
 `TimeMachineCommands` (a private `Commands` struct in the executable target) reads
-two focused values via `@FocusedValue`:
+focused values via `@FocusedValue` and holds a reference to the `DocumentCoordinator`:
 
 - `\.timeMachineViewModel` — the active `TimeMachineViewModel`, used to enable/invoke
   **File > Diff Against Previous Version (⌘D)**.
 - `\.timeMachineViewActions` — a `TimeMachineViewActions` struct of closures published
   by `TimeMachineView` while focused; used to trigger the **Find menu** items
   (Find… ⌘F, Find Next ⌘G, Find Previous ⇧⌘G).
+- `coordinator` — used to invoke **File > Open… (⌘O)**, which shows `NSOpenPanel`
+  and opens the result in a new document window.
 
 `TimeMachineView` publishes both focused values from its body via
 `.focusedValue(\.timeMachineViewModel, viewModel)` and
@@ -456,32 +481,14 @@ The `FocusedValues` extension and `TimeMachineViewActions` struct live in
 imports `TimeMachineUI` to access both. It also reads `\.cliInstallerState` to drive
 the **Git TimeMachine > Install Command Line Tool…** menu item.
 
-⌘W (Close Window) is provided automatically by SwiftUI's `Window` scene.
-
-`NSApplication.shared.setActivationPolicy(.regular)` is called explicitly in
-`init()` because without a proper `.app` bundle (e.g. when running via
-`swift run GitTimeMachineApp`), macOS defaults to a non-GUI activation policy and
-no window appears. When running from the bundle, the call is redundant but harmless.
-
-The bundle layout is:
-
-```
-GitTimeMachine.app/
-  Contents/
-    MacOS/
-      GitTimeMachine       (GUI executable)
-    Resources/
-      AppIcon.icns
-    Info.plist
-```
+⌘W (Close Window) is provided automatically by SwiftUI's `WindowGroup` scene.
 
 ### CLI Install
 
 The command-line tool is a shell script installed to `/usr/local/bin/git-timemachine`
 by the in-app **Git TimeMachine > Install Command Line Tool…** menu item. The script
 opens `git-timemachine://open?file=<encoded-path>` via the URL scheme, so macOS Launch
-Services finds the app wherever it lives. If the app is already running, the URL is
-delivered to the existing instance, which calls `switchFile(to:)`.
+Services finds the app wherever it lives. Each invocation opens a new document window.
 
 `CLIInstaller` (static helpers) and `CLIInstallerState` (`@Observable` class) live in
 `TimeMachineUI/CLIInstaller.swift`. `CLIInstallerState` is held by `GitTimeMachineApp`,
@@ -497,7 +504,7 @@ published via `FocusedValues.cliInstallerState`, and read by `TimeMachineCommand
 runs `install -m 755 <tmp> /usr/local/bin/git-timemachine` via AppleScript
 `do shell script ... with administrator privileges` on a background thread.
 
-**Alerts (in `MainWindowContent`):**
+**Alerts (in `DocumentWindowContent`):**
 - `.foreignBinary` menu click → confirmation alert before overwriting
 - Install failure → error alert
 

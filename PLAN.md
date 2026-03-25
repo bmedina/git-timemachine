@@ -416,17 +416,18 @@ Loading indicator while blame computes.
 - DONE: Handle edge cases: empty files, binary files (warning), files with no history
 - DONE: Go to line
 - DONE: Search
-- Bug fix: When selected BlameGroup goes out of scope, strange animation happens.
+- DONE: Bug fix: When selected BlameGroup goes out of scope, strange animation happens.
 - DONE: Add menu items for go to line and search.
 - Fix scrolling with up/down arrows. Next BlameView should scroll fully into view.
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
 - IN PROGRESS: Make real app with CLI that just launches the GUI app (see `plans/cli-gui-split.md`)
+- 
 
 **Validates:** Feels like a real tool, handles edge cases.
 
 ### Future features
-- Multi-doc support
+- DONE: Multi-doc support
 - DONE: Color the slider for how long the current selection is alive
 - DONE: Separate commit details for current commit vs. selected section
 - Go to specific commit. If the file was not changed in that commit, show a message and go to what the file *did* look like at that commit.

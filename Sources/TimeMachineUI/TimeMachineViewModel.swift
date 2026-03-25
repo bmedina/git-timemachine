@@ -78,8 +78,8 @@ public final class TimeMachineViewModel {
     }
 
     let provider: TimeMachineDataProvider
-    var filePath: String
-    private(set) var repoRoot: String = ""
+    var fileURL: URL
+    private var repoRootURL: URL? = nil
     private(set) var relativePath: String = ""
     private var cache = BlameCache()
 
@@ -88,18 +88,18 @@ public final class TimeMachineViewModel {
     private var preloadTask: Task<Void, Never>?
     private var commitDetailCache: [String: Commit] = [:]
 
-    public init(provider: TimeMachineDataProvider, filePath: String) {
+    public init(provider: TimeMachineDataProvider, fileURL: URL) {
         self.provider = provider
-        self.filePath = filePath
-        self.fileName = (filePath as NSString).lastPathComponent
+        self.fileURL = fileURL
+        self.fileName = fileURL.lastPathComponent
     }
 
     /// Validates the file, checks git version, resolves repo root, then loads history.
     public func validateAndLoad() async {
-        guard !filePath.isEmpty else { return }
         loadingMessage = "Checking git…"
         error = nil
 
+        let filePath = fileURL.path(percentEncoded: false)
         guard FileManager.default.fileExists(atPath: filePath) else {
             error = GitTimeMachineError.fileNotFound(path: filePath).localizedDescription
             loadingMessage = nil
@@ -109,11 +109,12 @@ public final class TimeMachineViewModel {
         do {
             try await provider.validateGitVersion()
 
-            let dirPath = (filePath as NSString).deletingLastPathComponent
-            repoRoot = try await provider.repositoryRoot(for: dirPath)
+            let dirPath = fileURL.deletingLastPathComponent().path(percentEncoded: false)
+            let repoRootPath = try await provider.repositoryRoot(for: dirPath)
+            repoRootURL = URL(filePath: repoRootPath, directoryHint: .isDirectory)
 
-            let absFile = (filePath as NSString).standardizingPath
-            let absRepo = (repoRoot as NSString).standardizingPath
+            let absFile = fileURL.standardized.path(percentEncoded: false)
+            let absRepo = repoRootURL!.standardized.path(percentEncoded: false)
             if absFile.hasPrefix(absRepo + "/") {
                 relativePath = String(absFile.dropFirst(absRepo.count + 1))
             } else {
@@ -132,12 +133,12 @@ public final class TimeMachineViewModel {
         loadingMessage = "Running git log…"
         error = nil
 
-        if let remoteURLString = await provider.remoteOriginURL(in: repoRoot) {
+        if let remoteURLString = await provider.remoteOriginURL(in: repoRootURL?.path(percentEncoded: false) ?? "") {
             githubRepoURL = GitHubURL.repoWebURL(from: remoteURLString)
         }
 
         do {
-            let hist = try await provider.fileHistory(for: relativePath, in: repoRoot)
+            let hist = try await provider.fileHistory(for: relativePath, in: repoRootURL?.path(percentEncoded: false) ?? "")
             let maxIdx = hist.sliderMaxIndex
             let entry = hist.entry(atSliderIndex: maxIdx)
 
@@ -147,7 +148,7 @@ public final class TimeMachineViewModel {
             let initialBlame = try await provider.blame(
                 for: entry.filePath,
                 at: entry.commit.id,
-                in: repoRoot
+                in: repoRootURL?.path(percentEncoded: false) ?? ""
             )
             await cache.set(initialBlame, commitHash: entry.commit.id, filePath: entry.filePath)
 
@@ -254,7 +255,7 @@ public final class TimeMachineViewModel {
                 let result = try await provider.blame(
                     for: entry.filePath,
                     at: entry.commit.id,
-                    in: repoRoot
+                    in: repoRootURL?.path(percentEncoded: false) ?? ""
                 )
                 guard !Task.isCancelled else { return }
                 await cache.set(result, commitHash: entry.commit.id, filePath: entry.filePath)
@@ -324,7 +325,7 @@ public final class TimeMachineViewModel {
 
     private func preloadBlame(entry: FileHistoryEntry) async {
         guard await cache.get(commitHash: entry.commit.id, filePath: entry.filePath) == nil else { return }
-        if let result = try? await provider.blame(for: entry.filePath, at: entry.commit.id, in: repoRoot) {
+        if let result = try? await provider.blame(for: entry.filePath, at: entry.commit.id, in: repoRootURL?.path(percentEncoded: false) ?? "") {
             await cache.set(result, commitHash: entry.commit.id, filePath: entry.filePath)
         }
     }
@@ -465,7 +466,7 @@ public final class TimeMachineViewModel {
         }
         currentDetailTask?.cancel()
         currentDetailTask = Task {
-            guard let commit = try? await provider.commitDetail(for: sha, in: repoRoot) else { return }
+            guard let commit = try? await provider.commitDetail(for: sha, in: repoRootURL?.path(percentEncoded: false) ?? "") else { return }
             guard !Task.isCancelled, self.currentDetailHash == sha else { return }
             self.commitDetailCache[sha] = commit
             self.currentDetailCommit = commit
@@ -490,7 +491,7 @@ public final class TimeMachineViewModel {
         }
         selectedDetailTask?.cancel()
         selectedDetailTask = Task {
-            guard let commit = try? await provider.commitDetail(for: sha, in: repoRoot) else { return }
+            guard let commit = try? await provider.commitDetail(for: sha, in: repoRootURL?.path(percentEncoded: false) ?? "") else { return }
             guard !Task.isCancelled, self.selectedDetailHash == sha else { return }
             self.commitDetailCache[sha] = commit
             self.selectedDetailCommit = commit
@@ -578,52 +579,6 @@ public final class TimeMachineViewModel {
         runSearch()
     }
 
-    /// Switches to a new file. Cancels all in-flight work, resets all state, and
-    /// starts loading the new file. Called by the `.onOpenURL` handler when a
-    /// `git-timemachine://open?file=...` URL is delivered to the running app.
-    public func switchFile(to newFilePath: String) {
-        blameTask?.cancel()
-        debounceTask?.cancel()
-        preloadTask?.cancel()
-        lifetimeTask?.cancel()
-        currentDetailTask?.cancel()
-        selectedDetailTask?.cancel()
-        searchDebounceTask?.cancel()
-
-        history = nil
-        currentIndex = 0
-        blame = nil
-        staleBlame = nil
-        currentCommit = nil
-        loadingMessage = nil
-        isBlameLoading = false
-        error = nil
-        selectedGroup = nil
-        selectedDisplayLine = nil
-        shouldScrollToSelection = false
-        currentDetailCommit = nil
-        selectedDetailCommit = nil
-        githubRepoURL = nil
-        selectionLifetime = []
-        preloadTotal = 0
-        preloadCompleted = 0
-        isPreloading = false
-        searchQuery = ""
-        lastSearchQuery = ""
-        searchMatches = []
-        currentSearchMatchIndex = -1
-        searchScrollTrigger = 0
-        commitDetailCache = [:]
-        repoRoot = ""
-        relativePath = ""
-        cache = BlameCache()
-
-        filePath = newFilePath
-        fileName = (newFilePath as NSString).lastPathComponent
-
-        Task { await validateAndLoad() }
-    }
-
     /// True when there is a prior commit to diff against.
     public var canDiffAgainstPreviousVersion: Bool {
         history != nil && Int(currentIndex) > 0
@@ -640,7 +595,7 @@ public final class TimeMachineViewModel {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = [
-            "git", "-C", repoRoot, "difftool", "--no-prompt",
+            "git", "-C", repoRootURL?.path(percentEncoded: false) ?? "", "difftool", "--no-prompt",
             "\(prev.commit.id):\(prev.filePath)",
             "\(current.commit.id):\(current.filePath)"
         ]
