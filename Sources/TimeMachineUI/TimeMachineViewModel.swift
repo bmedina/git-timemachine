@@ -55,7 +55,10 @@ public final class TimeMachineViewModel {
     public var isPreloading: Bool = false
 
     // Search state
+    /// Active search term — drives highlighting and match scanning. Empty when the find bar is closed.
     public var searchQuery: String = ""
+    /// Preserved search term from the last find-bar session. Restored into searchQuery on next open.
+    public var lastSearchQuery: String = ""
     public var searchMatches: [SearchMatch] = []
     public var currentSearchMatchIndex: Int = -1
     /// Incremented whenever the current match changes so observers can scroll to it.
@@ -467,6 +470,13 @@ public final class TimeMachineViewModel {
 
     // MARK: - Search
 
+    /// Saves the active query to lastSearchQuery, then clears the active search state.
+    /// Called on dismiss so highlights disappear but the term is available for the next open.
+    public func clearSearchHighlights() {
+        lastSearchQuery = searchQuery
+        updateSearchQuery("")
+    }
+
     /// Updates the search query and kicks off a debounced search across the current blame.
     public func updateSearchQuery(_ query: String) {
         guard query != searchQuery else { return }
@@ -498,9 +508,18 @@ public final class TimeMachineViewModel {
         searchScrollTrigger += 1
     }
 
+    /// Restores the last search query and repopulates matches without scrolling.
+    /// Called when the search bar re-opens.
+    public func rerunSearchSilently() {
+        guard !lastSearchQuery.isEmpty else { return }
+        searchDebounceTask?.cancel()
+        searchQuery = lastSearchQuery
+        runSearch(scroll: false)
+    }
+
     /// Runs the search synchronously against the current blame. Called after debounce
     /// and whenever blame changes with an active query.
-    private func runSearch() {
+    private func runSearch(scroll: Bool = true) {
         guard let blame, !searchQuery.isEmpty else {
             searchMatches = []
             currentSearchMatchIndex = -1
@@ -521,7 +540,7 @@ public final class TimeMachineViewModel {
         }
         searchMatches = matches
         currentSearchMatchIndex = matches.isEmpty ? -1 : 0
-        if !matches.isEmpty { searchScrollTrigger += 1 }
+        if !matches.isEmpty && scroll { searchScrollTrigger += 1 }
     }
 
     /// Re-runs search against new blame if a query is active.

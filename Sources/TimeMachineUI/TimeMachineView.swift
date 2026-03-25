@@ -256,7 +256,7 @@ public struct TimeMachineView: View {
                                 pulseLineId = nil
                             }
                         },
-                        initialSearchQuery: viewModel.searchQuery,
+                        initialSearchQuery: viewModel.lastSearchQuery,
                         onSearchQueryChange: { query in
                             viewModel.updateSearchQuery(query)
                         },
@@ -268,7 +268,7 @@ public struct TimeMachineView: View {
                             withAnimation(.easeIn(duration: 0.15)) {
                                 showFindBar = false
                             }
-                            viewModel.updateSearchQuery("")
+                            viewModel.clearSearchHighlights()
                             isViewFocused = true
                         }
                     )
@@ -309,13 +309,14 @@ public struct TimeMachineView: View {
             scrollController: scrollController,
             onOpenGoToLine: {
                 findBarMode = .goToLine
-                viewModel.updateSearchQuery("")
+                viewModel.clearSearchHighlights()
                 withAnimation(.easeOut(duration: 0.2)) {
                     showFindBar = true
                 }
             },
             onOpenSearch: {
                 findBarMode = .search
+                viewModel.rerunSearchSilently()
                 withAnimation(.easeOut(duration: 0.2)) {
                     showFindBar = true
                 }
@@ -323,7 +324,7 @@ public struct TimeMachineView: View {
             onEscape: {
                 if showFindBar {
                     withAnimation(.easeIn(duration: 0.15)) { showFindBar = false }
-                    viewModel.updateSearchQuery("")
+                    viewModel.clearSearchHighlights()
                     isViewFocused = true
                 } else {
                     viewModel.clearSelection()

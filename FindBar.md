@@ -39,17 +39,20 @@ relying on animation transaction propagation through `LazyVStack`.
 dismisses the find bar if open, otherwise clears selection. This works regardless of SwiftUI
 focus state inside the overlay.
 
-### Search scroll-on-open suppression
-`updateSearchQuery()` is a no-op when the query hasn't changed. This prevents the find bar's
-`onAppear` (which sets `searchInput = initialSearchQuery`) from triggering a scroll to match 0
-when the bar is re-opened with a prior query. The viewport stays put; the user can type a new
-term or press Enter/chevrons to navigate from where they left off.
+### Search query persistence across close/re-open
+On dismiss (close button, Escape from TextField, or Escape from the main view while the bar is
+open), `clearSearchHighlights()` is called instead of `updateSearchQuery("")`. This zeroes
+`searchMatches` and `currentSearchMatchIndex` (removing visual highlights) but leaves
+`searchQuery` intact. When the bar re-opens, `initialSearchQuery` is the preserved term,
+`onAppear` sets `searchInput` to it, `onChange` fires `updateSearchQuery(same value)`, but the
+`guard query != searchQuery` short-circuit prevents a new search and scroll. The user sees
+their last term in the field and can press Enter/chevrons to navigate from where they left off.
 
 ### Search highlight clearing
-`TimeMachineView` calls `viewModel.updateSearchQuery("")` in three places: `onDismiss` (close
+`TimeMachineView` calls `viewModel.clearSearchHighlights()` in three places: `onDismiss` (close
 button or Escape from within the TextField), `onEscape` (Escape from the main view while the
 bar is open), and `onOpenGoToLine` (switching to go-to-line mode). This ensures highlights
-disappear immediately whenever the user leaves search mode.
+disappear immediately whenever the user leaves search mode, while the query string is preserved.
 
 ### Mode-switch focus
 When the find bar is already visible and the mode changes, `.onAppear` does not re-fire.
