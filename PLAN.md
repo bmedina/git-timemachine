@@ -416,7 +416,8 @@ Loading indicator while blame computes.
 - DONE: Handle edge cases: empty files, binary files (warning), files with no history
 - DONE: Go to line
 - DONE: Search
-- Add menu items for go to line and search.
+- Bug fix: When selected BlameGroup goes out of scope, strange animation happens.
+- DONE: Add menu items for go to line and search.
 - Fix scrolling with up/down arrows. Next BlameView should scroll fully into view.
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
