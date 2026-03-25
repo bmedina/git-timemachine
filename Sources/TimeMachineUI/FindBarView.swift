@@ -108,6 +108,7 @@ struct FindBarView: View {
         }
         .buttonStyle(.borderless)
         .disabled(searchMatchCount == 0)
+        .help("Previous match (Shift+Return)")
 
         Button {
             onNextMatch()
@@ -117,6 +118,7 @@ struct FindBarView: View {
         }
         .buttonStyle(.borderless)
         .disabled(searchMatchCount == 0)
+        .help("Next match (Return)")
     }
 
     private var matchCountLabel: String {
