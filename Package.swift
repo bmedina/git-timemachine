@@ -19,7 +19,7 @@ let package = Package(
             swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),
         .executableTarget(
-            name: "git-timemachine",
+            name: "GitTimeMachineApp",
             dependencies: [
                 "TimeMachineCore",
                 "TimeMachineUI",

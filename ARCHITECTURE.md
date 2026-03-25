@@ -8,7 +8,7 @@ blame-annotated content at any point in its history, with a slider to travel thr
 Three SPM targets, layered with clear dependency direction:
 
 ```
-GitTimeMachine (executable)
+GitTimeMachineApp (executable → compiled as GitTimeMachine in the app bundle)
   └── TimeMachineUI (SwiftUI views + ViewModel)
         └── TimeMachineCore (models, git operations, protocol)
 ```
@@ -18,7 +18,11 @@ GitTimeMachine (executable)
 ```
 Sources/
   GitTimeMachine/
-    GitTimeMachineApp.swift         CLI entry point, window setup
+    GitTimeMachineApp.swift         GUI entry point, window setup
+Resources/
+  AppIcon.icns                      App icon (copied from Time Machine.app)
+  Info.plist                        Bundle metadata (identifier, name, icon, min OS)
+Makefile                            build / bundle / install targets
   TimeMachineCore/
     Models/
       Commit.swift                  Full commit metadata
@@ -423,6 +427,7 @@ imports `TimeMachineUI` to access both.
 `NSApplication.shared.setActivationPolicy(.regular)` is called explicitly in
 `init()` because without a proper `.app` bundle (e.g. when running via
 `swift run`), macOS defaults to a non-GUI activation policy and no window appears.
+When running from the bundle, the call is redundant but harmless.
 
 All validation (file exists, git version ≥ 2.20, repo root) happens asynchronously
 inside `TimeMachineViewModel.validateAndLoad()`, triggered by `TimeMachineView.task`.
