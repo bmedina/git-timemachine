@@ -1,8 +1,10 @@
+import AppKit
 import SwiftUI
 import TimeMachineCore
 
 struct CommitDetailView: View {
     let commit: Commit
+    var githubRepoURL: URL?
 
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -25,13 +27,16 @@ struct CommitDetailView: View {
         commit.body.count > Self.bodyDisplayLimit
     }
 
+    private var githubCommitURL: URL? {
+        guard let base = githubRepoURL else { return nil }
+        return GitHubURL.commitURL(repoWebURL: base, sha: commit.id)
+    }
+
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 12) {
-                    Label(commit.shortHash, systemImage: "number")
-                        .font(.system(.body, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                    hashLabel
 
                     Label(commit.author, systemImage: "person")
                         .foregroundStyle(.secondary)
@@ -62,5 +67,34 @@ struct CommitDetailView: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var hashLabel: some View {
+        if let url = githubCommitURL {
+            GitHubHashLink(shortHash: commit.shortHash, url: url)
+        } else {
+            Label(commit.shortHash, systemImage: "number")
+                .font(.system(.body, design: .monospaced))
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct GitHubHashLink: View {
+    let shortHash: String
+    let url: URL
+    @State private var isHovering = false
+
+    var body: some View {
+        Label(shortHash, systemImage: "number")
+            .font(.system(.body, design: .monospaced))
+            .underline(isHovering)
+            .opacity(isHovering ? 1.0 : 0.7)
+            .onHover { hovering in
+                isHovering = hovering
+                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+            .onTapGesture { NSWorkspace.shared.open(url) }
     }
 }

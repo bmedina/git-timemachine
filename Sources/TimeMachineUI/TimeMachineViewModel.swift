@@ -27,6 +27,10 @@ public final class TimeMachineViewModel {
     public var detailCommit: Commit?
     private var detailTask: Task<Void, Never>?
 
+    /// GitHub repository base URL, if the remote is hosted on github.com.
+    /// Used to make commit hashes clickable links in the UI.
+    public var githubRepoURL: URL?
+
     // Selection lifetime on slider — one range per contiguous run of commits where the group exists
     public var selectionLifetime: [ClosedRange<Int>] = []
     private var lifetimeTask: Task<Void, Never>?
@@ -73,6 +77,11 @@ public final class TimeMachineViewModel {
     public func loadHistory() async {
         loadingMessage = "Running git log…"
         error = nil
+
+        if let remoteURLString = await provider.remoteOriginURL(in: repoRoot) {
+            githubRepoURL = GitHubURL.repoWebURL(from: remoteURLString)
+        }
+
         do {
             let hist = try await provider.fileHistory(for: relativePath, in: repoRoot)
             let maxIdx = hist.sliderMaxIndex

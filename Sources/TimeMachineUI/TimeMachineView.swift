@@ -217,7 +217,7 @@ public struct TimeMachineView: View {
 
             if let commit = viewModel.detailCommit {
                 DetailDivider(height: $detailHeight)
-                CommitDetailView(commit: commit)
+                CommitDetailView(commit: commit, githubRepoURL: viewModel.githubRepoURL)
                     .frame(height: detailHeight)
             }
         }

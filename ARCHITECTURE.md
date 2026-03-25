@@ -35,6 +35,7 @@ Sources/
       TimeMachineDataProvider.swift Async protocol for all git queries
     Cache/
       BlameCache.swift              Actor-based (commitHash, filePath) → BlameResult cache
+    GitHubURL.swift                 Utility: converts git remote URLs → github.com web URLs
     GitTimeMachineError.swift       Typed errors for all failure modes
   TimeMachineUI/
     TimeMachineView.swift           Top-level layout, keyboard handling
@@ -66,6 +67,7 @@ public protocol TimeMachineDataProvider: Sendable {
     func commitDetail(for commitHash: String, in repoPath: String) async throws -> Commit
     func fileContent(at filePath: String, commit: String, in repoPath: String) async throws -> String
     func gitVersion() async throws -> String
+    func remoteOriginURL(in repoPath: String) async -> String?
 }
 ```
 
@@ -183,6 +185,7 @@ TimeMachineView (VStack, owns keyboard focus)
 - `history` / `currentIndex` — file history and slider position
 - `blame` / `staleBlame` — current blame result and faded placeholder during loads
 - `currentCommit` / `detailCommit` — slider commit and full-body detail commit
+- `githubRepoURL` — GitHub repository base URL (nil if remote is not github.com); used to make commit hashes clickable links
 - Selection: `selectionAnchor`, `selectedDisplayLine`, `selectedGroupId`,
   `selectionMissing`, `shouldScrollToSelection`
 - Selection lifetime: `selectionLifetime` (slider index range), `selectedGroupLines`

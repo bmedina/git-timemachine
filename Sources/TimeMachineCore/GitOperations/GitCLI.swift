@@ -79,6 +79,15 @@ public actor GitCLI: TimeMachineDataProvider {
         return output.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    public func remoteOriginURL(in repoPath: String) async -> String? {
+        let output = try? await run(
+            ["git", "config", "--get", "remote.origin.url"],
+            workingDirectory: repoPath
+        )
+        let trimmed = output?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     func run(_ arguments: [String], workingDirectory: String) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()

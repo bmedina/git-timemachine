@@ -5,4 +5,6 @@ public protocol TimeMachineDataProvider: Sendable {
     func fileHistory(for filePath: String, in repoPath: String) async throws -> FileHistory
     func commitDetail(for commitHash: String, in repoPath: String) async throws -> Commit
     func gitVersion() async throws -> String
+    /// Returns the URL string for `remote.origin.url`, or nil if no remote is configured.
+    func remoteOriginURL(in repoPath: String) async -> String?
 }
