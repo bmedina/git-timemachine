@@ -68,7 +68,7 @@ private final class DocumentCoordinator {
 private struct TimeMachineCommands: Commands {
     @FocusedValue(\.timeMachineViewModel) var viewModel: TimeMachineViewModel?
     @FocusedValue(\.timeMachineViewActions) var actions: TimeMachineViewActions?
-    @FocusedValue(\.cliInstallerState) var installer: CLIInstallerState?
+    let installer: CLIInstallerState
     let coordinator: DocumentCoordinator
 
     var body: some Commands {
@@ -76,26 +76,24 @@ private struct TimeMachineCommands: Commands {
 
         CommandGroup(after: .appInfo) {
             Divider()
-            if let installer {
-                if installer.status == .installed {
-                    Button("Command Line Tool Installed \u{2713}") { }
-                        .disabled(true)
-                } else if installer.status == .installedStale {
-                    Button("Update Command Line Tool\u{2026}") {
+            if installer.status == .installed {
+                Button("Command Line Tool Installed \u{2713}") { }
+                    .disabled(true)
+            } else if installer.status == .installedStale {
+                Button("Update Command Line Tool\u{2026}") {
+                    Task { await installer.install() }
+                }
+                .disabled(installer.isInstalling)
+            } else {
+                // .notInstalled or .foreignBinary
+                Button("Install Command Line Tool\u{2026}") {
+                    if installer.status == .foreignBinary {
+                        installer.showForeignBinaryAlert = true
+                    } else {
                         Task { await installer.install() }
                     }
-                    .disabled(installer.isInstalling)
-                } else {
-                    // .notInstalled or .foreignBinary
-                    Button("Install Command Line Tool\u{2026}") {
-                        if installer.status == .foreignBinary {
-                            installer.showForeignBinaryAlert = true
-                        } else {
-                            Task { await installer.install() }
-                        }
-                    }
-                    .disabled(installer.isInstalling)
                 }
+                .disabled(installer.isInstalling)
             }
         }
 
@@ -246,7 +244,7 @@ struct GitTimeMachineApp: App {
             }
         }
         .commands {
-            TimeMachineCommands(coordinator: coordinator)
+            TimeMachineCommands(installer: installer, coordinator: coordinator)
         }
     }
 }
