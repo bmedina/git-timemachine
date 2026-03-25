@@ -469,6 +469,7 @@ public final class TimeMachineViewModel {
 
     /// Updates the search query and kicks off a debounced search across the current blame.
     public func updateSearchQuery(_ query: String) {
+        guard query != searchQuery else { return }
         searchQuery = query
         searchDebounceTask?.cancel()
         if query.isEmpty {
