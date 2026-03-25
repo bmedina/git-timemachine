@@ -26,11 +26,12 @@ private struct RightClickHandler: NSViewRepresentable {
 
 struct BlameLineRow: View {
     let line: BlameLine
-    let isGroupStart: Bool
+    let annotation: GutterAnnotation
     let showSeparator: Bool
     let dateRange: ClosedRange<Date>
     let font: Font
     let isSelected: Bool
+    let githubRepoURL: URL?
     let onTap: () -> Void
     let onRightClickSelect: () -> Void
     let onJumpToCommit: (String) -> Void
@@ -41,9 +42,7 @@ struct BlameLineRow: View {
         HStack(spacing: 0) {
             GutterView(
                 lineNumber: line.id,
-                isGroupStart: isGroupStart,
-                date: line.authorDate,
-                author: line.author,
+                annotation: annotation,
                 font: font
             )
             .fixedSize()
@@ -90,6 +89,14 @@ struct BlameLineRow: View {
             } label: {
                 Label("Jump to Introducing Commit", systemImage: "slider.horizontal.3")
             }
+            if let base = githubRepoURL {
+                let url = GitHubURL.commitURL(repoWebURL: base, sha: line.commitHash)
+                Button {
+                    NSWorkspace.shared.open(url)
+                } label: {
+                    Label("View Commit on GitHub", systemImage: "safari")
+                }
+            }
         }
     }
 }
@@ -100,18 +107,29 @@ struct BlameLineRow: View {
 private struct BlameRow: Identifiable {
     let id: Int  // line.id (1-based line number)
     let line: BlameLine
-    let isGroupStart: Bool
+    let annotation: GutterAnnotation
     let showSeparator: Bool
     let groupId: Int
 
-    static func flatten(_ groups: [BlameGroup]) -> [BlameRow] {
+    static func flatten(_ groups: [BlameGroup], githubRepoURL: URL?) -> [BlameRow] {
         var rows: [BlameRow] = []
         for group in groups {
             for (index, line) in group.lines.enumerated() {
+                let annotation: GutterAnnotation
+                switch index {
+                case 0:
+                    annotation = .dateAndAuthor(date: line.authorDate, author: line.author)
+                case 1:
+                    annotation = .commitHash(String(line.commitHash.prefix(8)), githubURL: githubRepoURL.map {
+                        GitHubURL.commitURL(repoWebURL: $0, sha: line.commitHash)
+                    })
+                default:
+                    annotation = .none
+                }
                 rows.append(BlameRow(
                     id: line.id,
                     line: line,
-                    isGroupStart: index == 0,
+                    annotation: annotation,
                     showSeparator: index == 0 && group.id > 0,
                     groupId: group.id
                 ))
@@ -217,6 +235,7 @@ struct BlameTextView: View {
     let selectedGroupId: Int?
     let scrollToLine: Int?
     var scrollController: BlameScrollController?
+    var githubRepoURL: URL?
     let onLineTap: (BlameLine) -> Void
     let onRightClickSelect: (BlameLine) -> Void
     let onJumpToCommit: (String) -> Void
@@ -225,7 +244,7 @@ struct BlameTextView: View {
     @State private var scrollPos: ScrollPosition = .init(y: 0)
 
     var body: some View {
-        let rows = BlameRow.flatten(blame.groups)
+        let rows = BlameRow.flatten(blame.groups, githubRepoURL: githubRepoURL)
         let dateRange = blame.dateRange
         GeometryReader { geo in
             ScrollView(.vertical) {
@@ -233,11 +252,12 @@ struct BlameTextView: View {
                     ForEach(rows) { row in
                         BlameLineRow(
                             line: row.line,
-                            isGroupStart: row.isGroupStart,
+                            annotation: row.annotation,
                             showSeparator: row.showSeparator,
                             dateRange: dateRange,
                             font: font,
                             isSelected: row.groupId == selectedGroupId,
+                            githubRepoURL: githubRepoURL,
                             onTap: { onLineTap(row.line) },
                             onRightClickSelect: { onRightClickSelect(row.line) },
                             onJumpToCommit: onJumpToCommit

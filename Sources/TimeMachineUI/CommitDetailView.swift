@@ -120,7 +120,7 @@ struct CommitDetailView: View {
     }
 }
 
-private struct GitHubHashLink: View {
+struct GitHubHashLink: View {
     let shortHash: String
     let url: URL
     @State private var isHovering = false

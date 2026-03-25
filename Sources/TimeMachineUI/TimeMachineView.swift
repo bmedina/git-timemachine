@@ -187,6 +187,7 @@ public struct TimeMachineView: View {
                         selectedGroupId: viewModel.selectedGroup?.id,
                         scrollToLine: viewModel.shouldScrollToSelection ? viewModel.selectedDisplayLine : nil,
                         scrollController: scrollController,
+                        githubRepoURL: viewModel.githubRepoURL,
                         onLineTap: { line in viewModel.selectLine(line) },
                         onRightClickSelect: { line in viewModel.selectLineForContextMenu(line) },
                         onJumpToCommit: { hash in
@@ -204,6 +205,7 @@ public struct TimeMachineView: View {
                                 rowHeight: fontConfig.size + 6,
                                 selectedGroupId: nil,
                                 scrollToLine: nil,
+                                githubRepoURL: nil,
                                 onLineTap: { _ in },
                                 onRightClickSelect: { _ in },
                                 onJumpToCommit: { _ in },

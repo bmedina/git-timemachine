@@ -172,10 +172,13 @@ TimeMachineView (VStack, owns keyboard focus)
   ├── BlameTextView (main content, fills remaining space)
   │     ScrollView [horizontal + vertical]
   │       LazyVStack of BlameLineRow
-  │         GutterView (line number, date, author) | code content
+  │         GutterView (line number + GutterAnnotation) | code content
+  │           .dateAndAuthor — 1st line of each blame group: date + author
+  │           .commitHash    — 2nd line of multi-line groups: short hash (clickable link on GitHub remotes)
+  │           .none          — remaining lines: blank gutter
   │         Background color from ColorMapping (green gradient by age)
   │         Tap to select, highlight selected line
-  │         Context menu: Copy Commit SHA / Move Slider to This Commit
+  │         Context menu: Copy Commit SHA / Move Slider to This Commit / View Commit on GitHub (GitHub remotes only)
   ├── DetailDivider + CommitDetailView (selected commit, only when selection exists)
   │     Same collapsed/expanded behavior as current commit panel
   └── "Selection not present" indicator (when anchor not found at current commit)
