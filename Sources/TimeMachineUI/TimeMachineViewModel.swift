@@ -119,6 +119,16 @@ public final class TimeMachineViewModel {
         sliderChanged(to: 0)
     }
 
+    /// Jumps the slider to the commit with the given full SHA. No-ops if not found or already there.
+    public func jumpToCommit(_ hash: String) {
+        guard let history else { return }
+        guard let entryIndex = history.entries.firstIndex(where: { $0.commit.id == hash }) else { return }
+        let sliderIndex = history.entries.count - 1 - entryIndex
+        guard sliderIndex != Int(currentIndex) else { return }
+        currentIndex = Double(sliderIndex)
+        sliderChanged(to: sliderIndex)
+    }
+
     /// Jump slider to the newest commit.
     public func jumpSliderToEnd() {
         guard let history else { return }
@@ -282,6 +292,15 @@ public final class TimeMachineViewModel {
         selectedDisplayLine = group.lines[0].id
         selectionMissing = false
         computeSelectionLifetime()
+        loadDetailCommit()
+    }
+
+    /// Called when a blame line is right-clicked. Selects the line's group without toggling
+    /// (so right-clicking an already-selected line keeps it selected).
+    public func selectLineForContextMenu(_ line: BlameLine) {
+        guard let group = blame?.groups.first(where: { $0.lines.contains(where: { $0.id == line.id }) }) else { return }
+        guard selectedGroup?.id != group.id else { return }
+        selectGroup(group)
         loadDetailCommit()
     }
 

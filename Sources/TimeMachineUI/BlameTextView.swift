@@ -1,6 +1,27 @@
 import SwiftUI
 import TimeMachineCore
 
+// MARK: - RightClickHandler
+
+/// Transparent NSView that fires a callback on rightMouseDown, before the context menu appears.
+private struct RightClickHandler: NSViewRepresentable {
+    let onRightClick: () -> Void
+
+    func makeNSView(context: Context) -> RightClickNSView { RightClickNSView() }
+
+    func updateNSView(_ nsView: RightClickNSView, context: Context) {
+        nsView.onRightClick = onRightClick
+    }
+
+    class RightClickNSView: NSView {
+        var onRightClick: (() -> Void)?
+        override func rightMouseDown(with event: NSEvent) {
+            onRightClick?()
+            super.rightMouseDown(with: event)
+        }
+    }
+}
+
 // MARK: - BlameLineRow
 
 struct BlameLineRow: View {
@@ -11,6 +32,8 @@ struct BlameLineRow: View {
     let font: Font
     let isSelected: Bool
     let onTap: () -> Void
+    let onRightClickSelect: () -> Void
+    let onJumpToCommit: (String) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -39,9 +62,12 @@ struct BlameLineRow: View {
         .padding(.horizontal, 4)
         .padding(.vertical, 1)
         .background(
-            isSelected
-                ? Color.accentColor.opacity(0.25)
-                : ColorMapping.backgroundColor(for: line.authorDate, in: dateRange, colorScheme: colorScheme)
+            ZStack {
+                isSelected
+                    ? Color.accentColor.opacity(0.25)
+                    : ColorMapping.backgroundColor(for: line.authorDate, in: dateRange, colorScheme: colorScheme)
+                RightClickHandler(onRightClick: onRightClickSelect)
+            }
         )
         .overlay(alignment: .top) {
             if showSeparator {
@@ -52,6 +78,19 @@ struct BlameLineRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
+        .contextMenu {
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(line.commitHash, forType: .string)
+            } label: {
+                Label("Copy Full Commit SHA", systemImage: "doc.on.clipboard")
+            }
+            Button {
+                onJumpToCommit(line.commitHash)
+            } label: {
+                Label("Jump to Introducing Commit", systemImage: "slider.horizontal.3")
+            }
+        }
     }
 }
 
@@ -179,6 +218,8 @@ struct BlameTextView: View {
     let scrollToLine: Int?
     var scrollController: BlameScrollController?
     let onLineTap: (BlameLine) -> Void
+    let onRightClickSelect: (BlameLine) -> Void
+    let onJumpToCommit: (String) -> Void
     let onScrollComplete: () -> Void
 
     @State private var scrollPos: ScrollPosition = .init(y: 0)
@@ -197,7 +238,9 @@ struct BlameTextView: View {
                             dateRange: dateRange,
                             font: font,
                             isSelected: row.groupId == selectedGroupId,
-                            onTap: { onLineTap(row.line) }
+                            onTap: { onLineTap(row.line) },
+                            onRightClickSelect: { onRightClickSelect(row.line) },
+                            onJumpToCommit: onJumpToCommit
                         )
                         .id(row.id)
                     }

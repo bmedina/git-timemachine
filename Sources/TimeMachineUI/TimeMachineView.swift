@@ -169,6 +169,11 @@ public struct TimeMachineView: View {
                         scrollToLine: viewModel.shouldScrollToSelection ? viewModel.selectedDisplayLine : nil,
                         scrollController: scrollController,
                         onLineTap: { line in viewModel.selectLine(line) },
+                        onRightClickSelect: { line in viewModel.selectLineForContextMenu(line) },
+                        onJumpToCommit: { hash in
+                            scrollController.captureSelectionViewportY(anchorLine: viewModel.selectedDisplayLine)
+                            viewModel.jumpToCommit(hash)
+                        },
                         onScrollComplete: { viewModel.shouldScrollToSelection = false }
                     )
                 } else if viewModel.isLoading || viewModel.isBlameLoading {
@@ -181,6 +186,8 @@ public struct TimeMachineView: View {
                                 selectedGroupId: nil,
                                 scrollToLine: nil,
                                 onLineTap: { _ in },
+                                onRightClickSelect: { _ in },
+                                onJumpToCommit: { _ in },
                                 onScrollComplete: {}
                             )
                             .opacity(0.3)

@@ -166,6 +166,7 @@ TimeMachineView (VStack, owns keyboard focus)
   │         GutterView (line number, date, author) │ code content
   │         Background color from ColorMapping (green gradient by age)
   │         Tap to select group, highlight selected group
+  │         Context menu: Copy Commit SHA / Move Slider to This Commit
   ├── Selection-missing indicator (when anchor not found at current commit)
   ├── DetailDivider (draggable, 60–400pt range)
   └── CommitDetailView (bottom panel)
@@ -195,6 +196,7 @@ TimeMachineView (VStack, owns keyboard focus)
 - `sliderChanged(to:)` — debounced blame load on slider move
 - `stepSlider(by:)` — keyboard left/right arrow navigation
 - `selectLine(_:)` — tap handler, sets anchor, toggles on re-tap
+- `jumpToCommit(_:)` — moves slider to commit matching given full SHA (used by context menu)
 - `stepGroup(by:)` — keyboard up/down arrow group navigation
 - `clearSelection()` — escape key handler
 - `resolveSelection(in:)` — maps anchor to display line after blame load
