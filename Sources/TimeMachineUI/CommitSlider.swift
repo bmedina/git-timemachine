@@ -7,6 +7,14 @@ struct CommitSlider: View {
     var selectionLifetime: [ClosedRange<Int>] = []
     let onChange: (Int) -> Void
 
+    @State private var sliderWidth: CGFloat = 0
+
+    // Show tick marks when there is at least 3px per tick slot (1px tick + 2px gap).
+    private var showTicks: Bool {
+        guard maxIndex > 0, sliderWidth > 0 else { return true }
+        return sliderWidth / CGFloat(maxIndex) >= 3.0
+    }
+
     var body: some View {
         HStack {
                 Text("Oldest")
@@ -30,10 +38,7 @@ struct CommitSlider: View {
                         }
                         .frame(height: 10)
                     }
-                    // Hide tick marks when there are too many commits to render
-                    // them legibly. Past this threshold, omit `step:` and snap
-                    // manually so the underlying NSSlider draws no tick marks.
-                    if maxIndex <= 64 {
+                    if showTicks {
                         Slider(value: $currentIndex, in: 0...Double(maxIndex), step: 1)
                             .onChange(of: currentIndex) { _, newValue in
                                 onChange(Int(newValue))
@@ -47,6 +52,13 @@ struct CommitSlider: View {
                             }
                     }
                 }
+                .background(
+                    GeometryReader { geo in
+                        Color.clear
+                            .onAppear { sliderWidth = geo.size.width }
+                            .onChange(of: geo.size.width) { _, w in sliderWidth = w }
+                    }
+                )
                 Text("Newest")
                     .font(.caption)
                     .foregroundStyle(.secondary)
