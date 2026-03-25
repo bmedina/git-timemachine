@@ -123,8 +123,8 @@ public struct TimeMachineView: View {
     @State private var viewModel: TimeMachineViewModel
     @State private var currentDetailHeight: CGFloat = 40
     @State private var currentDetailExpanded: Bool = false
-    @State private var selectedDetailHeight: CGFloat = 40
-    @State private var selectedDetailExpanded: Bool = false
+    @State private var selectedDetailHeight: CGFloat = 150
+    @State private var selectedDetailExpanded: Bool = true
     @State private var scrollController = BlameScrollController()
     @State private var showFindBar: Bool = false
     @State private var pulseLineId: Int? = nil
@@ -266,16 +266,20 @@ public struct TimeMachineView: View {
 
             // Selected commit detail (only when a blame group is selected)
             if let commit = viewModel.selectedDetailCommit, viewModel.selectedGroup != nil {
-                DetailDivider(height: $selectedDetailHeight)
-                CommitDetailView(
-                    commit: commit,
-                    githubRepoURL: viewModel.githubRepoURL,
-                    isExpanded: $selectedDetailExpanded,
-                    panelHeight: $selectedDetailHeight
-                )
-                .frame(height: selectedDetailExpanded ? selectedDetailHeight : nil)
+                VStack(spacing: 0) {
+                    DetailDivider(height: $selectedDetailHeight)
+                    CommitDetailView(
+                        commit: commit,
+                        githubRepoURL: viewModel.githubRepoURL,
+                        isExpanded: $selectedDetailExpanded,
+                        panelHeight: $selectedDetailHeight
+                    )
+                    .frame(height: selectedDetailExpanded ? selectedDetailHeight : nil)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.spring(response: 0.22, dampingFraction: 0.85), value: viewModel.selectedGroup == nil)
         .frame(minWidth: 800, minHeight: 600)
         .focusable()
         .focusEffectDisabled()
