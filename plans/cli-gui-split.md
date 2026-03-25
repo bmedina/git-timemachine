@@ -18,7 +18,7 @@ Multi-document support is deferred to a separate effort.
 
 Single executable, no bundling yet. Three commits.
 
-### Commit 1A — Move git validation into async ViewModel flow
+### Commit 1A — Move git validation into async ViewModel flow ✓
 
 Currently `GitTimeMachineApp.swift` blocks the main thread with `DispatchSemaphore`
 to check git version and resolve repo root *before* creating the window. SwiftUI
@@ -28,13 +28,17 @@ code first.
 Changes:
 
 - `TimeMachineViewModel.init` drops the `repoRoot` parameter. Accepts `provider` +
-  `filePath` only.
+  `filePath` only. `repoRoot` and `relativePath` become `private(set) var`, set by
+  `validateAndLoad()`.
 - New `validateAndLoad()` async method on the ViewModel:
   1. Validates file exists
-  2. Checks git version via `provider.gitVersion()`
+  2. Calls `provider.validateGitVersion()` (throws if git < 2.20)
   3. Resolves repo root via `provider.repositoryRoot(for:)`
   4. Calls existing `loadHistory()`
   5. Errors shown in UI via `loadingMessage`/`error` (not stderr + exit)
+- Git version parsing and minimum-version enforcement moved into `GitCLI.validateGitVersion()`
+  in `TimeMachineCore` (not the ViewModel). Protocol method is `validateGitVersion() async throws`
+  with no return value.
 - `TimeMachineView.task` calls `validateAndLoad()` instead of `loadHistory()`.
 - The entry point (`GitTimeMachineApp.swift`) still uses `ParsableCommand` for now —
   it just stops doing the synchronous git validation and passes only the file path.

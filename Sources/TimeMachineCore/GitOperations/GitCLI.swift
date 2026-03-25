@@ -86,12 +86,24 @@ public actor GitCLI: TimeMachineDataProvider {
         )
     }
 
-    public func gitVersion() async throws -> String {
+    public func validateGitVersion() async throws {
         let output = try await run(
             ["git", "--version"],
             workingDirectory: "/"
         )
-        return output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let versionString = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = versionString.split(separator: " ")
+        guard parts.count >= 3 else {
+            throw GitTimeMachineError.gitVersionTooOld(found: versionString, minimum: "2.20")
+        }
+        let versionToken = String(parts[2])
+        let components = versionToken.split(separator: ".").compactMap { Int($0) }
+        guard components.count >= 2 else {
+            throw GitTimeMachineError.gitVersionTooOld(found: versionToken, minimum: "2.20")
+        }
+        guard components[0] > 2 || (components[0] == 2 && components[1] >= 20) else {
+            throw GitTimeMachineError.gitVersionTooOld(found: versionToken, minimum: "2.20")
+        }
     }
 
     public func remoteOriginURL(in repoPath: String) async -> String? {

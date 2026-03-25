@@ -79,8 +79,8 @@ public final class TimeMachineViewModel {
 
     let provider: TimeMachineDataProvider
     let filePath: String
-    let repoRoot: String
-    let relativePath: String
+    private(set) var repoRoot: String = ""
+    private(set) var relativePath: String = ""
     private let cache = BlameCache()
 
     private var blameTask: Task<Void, Never>?
@@ -88,19 +88,43 @@ public final class TimeMachineViewModel {
     private var preloadTask: Task<Void, Never>?
     private var commitDetailCache: [String: Commit] = [:]
 
-    public init(provider: TimeMachineDataProvider, filePath: String, repoRoot: String) {
+    public init(provider: TimeMachineDataProvider, filePath: String) {
         self.provider = provider
         self.filePath = filePath
-        self.repoRoot = repoRoot
         self.fileName = (filePath as NSString).lastPathComponent
+    }
 
-        let absFile = (filePath as NSString).standardizingPath
-        let absRepo = (repoRoot as NSString).standardizingPath
-        if absFile.hasPrefix(absRepo + "/") {
-            self.relativePath = String(absFile.dropFirst(absRepo.count + 1))
-        } else {
-            self.relativePath = filePath
+    /// Validates the file, checks git version, resolves repo root, then loads history.
+    public func validateAndLoad() async {
+        loadingMessage = "Checking git…"
+        error = nil
+
+        guard FileManager.default.fileExists(atPath: filePath) else {
+            error = GitTimeMachineError.fileNotFound(path: filePath).localizedDescription
+            loadingMessage = nil
+            return
         }
+
+        do {
+            try await provider.validateGitVersion()
+
+            let dirPath = (filePath as NSString).deletingLastPathComponent
+            repoRoot = try await provider.repositoryRoot(for: dirPath)
+
+            let absFile = (filePath as NSString).standardizingPath
+            let absRepo = (repoRoot as NSString).standardizingPath
+            if absFile.hasPrefix(absRepo + "/") {
+                relativePath = String(absFile.dropFirst(absRepo.count + 1))
+            } else {
+                relativePath = filePath
+            }
+        } catch {
+            self.error = error.localizedDescription
+            loadingMessage = nil
+            return
+        }
+
+        await loadHistory()
     }
 
     public func loadHistory() async {

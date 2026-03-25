@@ -420,7 +420,7 @@ Loading indicator while blame computes.
 - Fix scrolling with up/down arrows. Next BlameView should scroll fully into view.
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
-- Make real app with CLI that just launches the GUI app
+- IN PROGRESS: Make real app with CLI that just launches the GUI app (see `plans/cli-gui-split.md`)
 
 **Validates:** Feels like a real tool, handles edge cases.
 
@@ -433,22 +433,15 @@ Loading indicator while blame computes.
 
 ### Planned architectural evolution
 
-The app currently uses AppKit lifecycle (`ParsableCommand` owns `@main`, creates `NSWindow`
-manually, uses `AppDelegate` for menus). The end goal is two separate binaries:
+See `plans/cli-gui-split.md` for the full phased plan. In progress.
 
-1. **`git-timemachine` CLI** — parses arguments, validates the file/repo, then launches the
-   GUI app via `open -a GitTimeMachine.app --args <file>`.
-2. **`GitTimeMachine.app`** — a proper SwiftUI `App` with multi-document support, standard
-   SwiftUI `.commands {}` menus, and a real `.app` bundle.
+**Phase 1 — SwiftUI App lifecycle** (single executable, no bundling):
+- ✓ **1A** — Git validation moved into async `validateAndLoad()` on the ViewModel;
+  `validateGitVersion()` lives in `TimeMachineCore`
+- **1B** — Replace `ParsableCommand` with `SwiftUI App`
+- **1C** — Restore menus via `.commands {}`
 
-**Migration order when the time comes:**
-
-1. **SwiftUI App lifecycle first** — drop `ArgumentParser`, parse `CommandLine.arguments`
-   manually, replace `AppDelegate` menu-building with `.commands {}`. This is a prerequisite
-   for clean menu management and is independent of bundling.
-2. **CLI/GUI split alongside multi-doc** — creating a `.app` bundle is non-trivial with SPM
-   (requires Xcode project files, `swift-bundler`, or a build script). Do this when multi-doc
-   support is being built, since multi-doc changes the window model anyway.
-
-Menu code written before this migration (in `AppDelegate`) is intentionally minimal and will
-be rewritten when step 1 is done. That rewrite is cheap.
+**Phase 2 — App bundle + embedded CLI:**
+- **2A** — Build script + icon + `Info.plist`
+- **2B** — Embedded CLI target
+- **2C** — Symlink install

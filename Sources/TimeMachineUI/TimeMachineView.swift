@@ -141,11 +141,10 @@ public struct TimeMachineView: View {
     }
     private let fontConfig: FontConfig
 
-    public init(provider: TimeMachineDataProvider, filePath: String, repoRoot: String, fontConfig: FontConfig = FontConfig()) {
+    public init(provider: TimeMachineDataProvider, filePath: String, fontConfig: FontConfig = FontConfig()) {
         _viewModel = State(initialValue: TimeMachineViewModel(
             provider: provider,
-            filePath: filePath,
-            repoRoot: repoRoot
+            filePath: filePath
         ))
         self.fontConfig = fontConfig
     }
@@ -332,7 +331,7 @@ public struct TimeMachineView: View {
             }
         ))
         .task {
-            await viewModel.loadHistory()
+            await viewModel.validateAndLoad()
             isViewFocused = true
         }
         .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in

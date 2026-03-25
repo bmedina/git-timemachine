@@ -67,7 +67,7 @@ public protocol TimeMachineDataProvider: Sendable {
     func blame(for filePath: String, at commitHash: String, in repoPath: String) async throws -> BlameResult
     func commitDetail(for commitHash: String, in repoPath: String) async throws -> Commit
     func fileContent(at filePath: String, commit: String, in repoPath: String) async throws -> String
-    func gitVersion() async throws -> String
+    func validateGitVersion() async throws
     func remoteOriginURL(in repoPath: String) async -> String?
 }
 ```
@@ -205,7 +205,8 @@ TimeMachineView (VStack, owns keyboard focus)
 
 ### Key Methods
 
-- `loadHistory()` — called once at startup, loads history, starts preload
+- `validateAndLoad()` — called once at startup via `.task`; validates file, checks git version, resolves repo root, then calls `loadHistory()`
+- `loadHistory()` — loads history and initial blame, starts preload
 - `sliderChanged(to:)` — debounced blame load on slider move
 - `stepSlider(by:)` — keyboard left/right arrow navigation
 - `selectLine(_:)` — tap handler, sets anchor, toggles on re-tap
@@ -376,7 +377,7 @@ public enum GitTimeMachineError: LocalizedError {
 }
 ```
 
-- **Pre-window errors** (bad path, not a repo, git too old): print to stderr, exit 1
+- **Validation errors** (file not found, not a repo, git too old): shown as red text via `validateAndLoad()`
 - **In-UI errors** (blame load failure, binary file): shown as red text in content area
 - **Prefetch errors**: silently discarded
 - **Detail commit errors**: falls back to summary-only commit from blame/history
@@ -385,14 +386,21 @@ public enum GitTimeMachineError: LocalizedError {
 ## Entry Point
 
 `GitTimeMachineCommand` (swift-argument-parser) takes a file path argument.
-Before launching the UI, it synchronously validates the file exists, checks
-git version ≥ 2.20, and finds the repository root. Then it creates an
-`NSWindow` with `NSHostingView` and runs `NSApplication`.
+It resolves the path to absolute form, creates an `NSWindow` with `NSHostingView`,
+and runs `NSApplication`. All validation (file exists, git version ≥ 2.20, repo root)
+happens asynchronously inside `TimeMachineViewModel.validateAndLoad()`, triggered by
+`TimeMachineView.task`. Errors are shown in the UI rather than printed to stderr.
+
+Git version parsing and minimum-version enforcement live in `GitCLI.gitVersion()`;
+it throws `GitTimeMachineError.gitVersionTooOld` if git < 2.20 is found.
 
 `TimeMachineViewModel` is constructed in `run()` via `MainActor.assumeIsolated`
 (safe because `run()` is called on the main thread before `NSApp.run()`), then
 passed to both `TimeMachineView` (via its `init(viewModel:)`) and `AppDelegate`
 so the delegate can drive menu validation.
+
+`TimeMachineViewModel.init` accepts only `provider` and `filePath`; `repoRoot` and
+`relativePath` are populated by `validateAndLoad()` before `loadHistory()` is called.
 
 `AppDelegate` (`@MainActor`) builds the main menu and implements
 `NSMenuItemValidation`. Current menu items:

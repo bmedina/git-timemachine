@@ -23,35 +23,6 @@ struct GitTimeMachineCommand: ParsableCommand {
             absPath = FileManager.default.currentDirectoryPath + "/" + filePath
         }
 
-        // Verify file exists
-        guard FileManager.default.fileExists(atPath: absPath) else {
-            throw GitTimeMachineError.fileNotFound(path: absPath)
-        }
-
-        // Find repo root and check git version synchronously before launching UI
-        let dirPath = (absPath as NSString).deletingLastPathComponent
-        let gitCLI = GitCLI()
-        var repoRoot: String = ""
-        var gitError: Error?
-
-        let semaphore = DispatchSemaphore(value: 0)
-        Task {
-            do {
-                // Check git version (require 2.20+)
-                let versionStr = try await gitCLI.gitVersion()
-                try Self.checkGitVersion(versionStr)
-                repoRoot = try await gitCLI.repositoryRoot(for: dirPath)
-            } catch {
-                gitError = error
-            }
-            semaphore.signal()
-        }
-        semaphore.wait()
-
-        if let error = gitError {
-            throw error
-        }
-
         // Launch the GUI
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
@@ -72,7 +43,7 @@ struct GitTimeMachineCommand: ParsableCommand {
         // main thread — MainActor.assumeIsolated lets us construct @MainActor
         // objects here and wire them together.
         MainActor.assumeIsolated {
-            let viewModel = TimeMachineViewModel(provider: provider, filePath: absPath, repoRoot: repoRoot)
+            let viewModel = TimeMachineViewModel(provider: provider, filePath: absPath)
             let view = TimeMachineView(viewModel: viewModel)
             window.contentView = NSHostingView(rootView: view)
             window.makeKeyAndOrderFront(nil)
@@ -86,26 +57,6 @@ struct GitTimeMachineCommand: ParsableCommand {
     }
 }
 
-extension GitTimeMachineCommand {
-    /// Parses "git version X.Y.Z" and checks >= 2.20
-    static func checkGitVersion(_ versionOutput: String) throws {
-        // e.g. "git version 2.39.3 (Apple Git-146)"
-        let parts = versionOutput.split(separator: " ")
-        guard parts.count >= 3 else {
-            throw GitTimeMachineError.gitVersionTooOld(found: versionOutput, minimum: "2.20")
-        }
-        let versionStr = String(parts[2])
-        let components = versionStr.split(separator: ".").compactMap { Int($0) }
-        guard components.count >= 2 else {
-            throw GitTimeMachineError.gitVersionTooOld(found: versionStr, minimum: "2.20")
-        }
-        let major = components[0]
-        let minor = components[1]
-        guard major > 2 || (major == 2 && minor >= 20) else {
-            throw GitTimeMachineError.gitVersionTooOld(found: versionStr, minimum: "2.20")
-        }
-    }
-}
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
