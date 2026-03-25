@@ -114,7 +114,7 @@ struct CommitDetailView: View {
             GitHubHashLink(shortHash: commit.shortHash, url: url)
         } else {
             Label(commit.shortHash, systemImage: "number")
-                .font(.system(.body, design: .monospaced))
+                .font(.system(.caption, design: .monospaced))
                 .foregroundStyle(.secondary)
         }
     }
@@ -127,7 +127,7 @@ struct GitHubHashLink: View {
 
     var body: some View {
         Label(shortHash, systemImage: "number")
-            .font(.system(.body, design: .monospaced))
+            .font(.system(.caption, design: .monospaced))
             .underline(isHovering)
             .opacity(isHovering ? 1.0 : 0.7)
             .onHover { hovering in
