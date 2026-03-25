@@ -1,6 +1,18 @@
 import SwiftUI
 import TimeMachineCore
 
+// MARK: - SearchMatch
+
+/// A single text-search match within a blame line.
+public struct SearchMatch {
+    /// 1-based line ID (matches BlameLine.id).
+    public let lineId: Int
+    /// Character range within BlameLine.content where the match occurs.
+    public let range: Range<String.Index>
+}
+
+// MARK: - TimeMachineViewModel
+
 @Observable
 @MainActor
 public final class TimeMachineViewModel {
@@ -41,6 +53,15 @@ public final class TimeMachineViewModel {
     public var preloadTotal: Int = 0
     public var preloadCompleted: Int = 0
     public var isPreloading: Bool = false
+
+    // Search state
+    public var searchQuery: String = ""
+    public var searchMatches: [SearchMatch] = []
+    public var currentSearchMatchIndex: Int = -1
+    /// Incremented whenever the current match changes so observers can scroll to it.
+    public var searchScrollTrigger: Int = 0
+
+    private var searchDebounceTask: Task<Void, Never>?
 
     /// The SHA for the current slider commit detail.
     private var currentDetailHash: String? {
@@ -108,6 +129,7 @@ public final class TimeMachineViewModel {
             currentCommit = entry.commit
             fileName = (entry.filePath as NSString).lastPathComponent
             blame = initialBlame
+            rerunSearchIfNeeded()
 
             loadDetailCommit()
             startPreloading(history: hist)
@@ -180,6 +202,7 @@ public final class TimeMachineViewModel {
         if let cached = await cache.get(commitHash: entry.commit.id, filePath: entry.filePath) {
             resolveSelection(in: cached)
             blame = cached
+            rerunSearchIfNeeded()
             staleBlame = nil
             isBlameLoading = false
             loadDetailCommit()
@@ -209,6 +232,7 @@ public final class TimeMachineViewModel {
                 await cache.set(result, commitHash: entry.commit.id, filePath: entry.filePath)
                 self.resolveSelection(in: result)
                 self.blame = result
+                self.rerunSearchIfNeeded()
                 self.staleBlame = nil
                 self.loadDetailCommit()
             } catch {
@@ -439,6 +463,70 @@ public final class TimeMachineViewModel {
             self.commitDetailCache[sha] = commit
             self.selectedDetailCommit = commit
         }
+    }
+
+    // MARK: - Search
+
+    /// Updates the search query and kicks off a debounced search across the current blame.
+    public func updateSearchQuery(_ query: String) {
+        searchQuery = query
+        searchDebounceTask?.cancel()
+        if query.isEmpty {
+            searchMatches = []
+            currentSearchMatchIndex = -1
+            return
+        }
+        searchDebounceTask = Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            runSearch()
+        }
+    }
+
+    /// Advance to the next search match (wraps around).
+    public func nextSearchMatch() {
+        guard !searchMatches.isEmpty else { return }
+        currentSearchMatchIndex = (currentSearchMatchIndex + 1) % searchMatches.count
+        searchScrollTrigger += 1
+    }
+
+    /// Go to the previous search match (wraps around).
+    public func previousSearchMatch() {
+        guard !searchMatches.isEmpty else { return }
+        currentSearchMatchIndex = (currentSearchMatchIndex - 1 + searchMatches.count) % searchMatches.count
+        searchScrollTrigger += 1
+    }
+
+    /// Runs the search synchronously against the current blame. Called after debounce
+    /// and whenever blame changes with an active query.
+    private func runSearch() {
+        guard let blame, !searchQuery.isEmpty else {
+            searchMatches = []
+            currentSearchMatchIndex = -1
+            return
+        }
+        var matches: [SearchMatch] = []
+        for line in blame.lines {
+            var searchStart = line.content.startIndex
+            while searchStart < line.content.endIndex,
+                  let range = line.content.range(of: searchQuery, options: .caseInsensitive,
+                                                 range: searchStart..<line.content.endIndex) {
+                matches.append(SearchMatch(lineId: line.id, range: range))
+                // Advance past this match; guard against empty match causing infinite loop.
+                let next = range.upperBound > range.lowerBound ? range.upperBound
+                    : line.content.index(after: range.lowerBound)
+                searchStart = next
+            }
+        }
+        searchMatches = matches
+        currentSearchMatchIndex = matches.isEmpty ? -1 : 0
+        if !matches.isEmpty { searchScrollTrigger += 1 }
+    }
+
+    /// Re-runs search against new blame if a query is active.
+    private func rerunSearchIfNeeded() {
+        guard !searchQuery.isEmpty else { return }
+        runSearch()
     }
 
     /// True when there is a prior commit to diff against.

@@ -70,13 +70,14 @@ private struct KeyboardNavigation: ViewModifier {
     let viewModel: TimeMachineViewModel
     let scrollController: BlameScrollController
     let onOpenGoToLine: () -> Void
+    let onOpenSearch: () -> Void
     let onEscape: () -> Void
 
     func body(content: Content) -> some View {
         content
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow,
                                .home, .end, .escape, .pageUp, .pageDown, .space,
-                               KeyEquivalent("l")],
+                               KeyEquivalent("l"), KeyEquivalent("f")],
                         action: handleKeyPress)
     }
 
@@ -84,7 +85,7 @@ private struct KeyboardNavigation: ViewModifier {
         // Keep only user-visible modifiers; macOS injects .numericPad/.function into
         // arrow/navigation keys automatically and those must not affect matching.
         let modifiers = press.modifiers.intersection([.shift, .control, .option, .command])
-switch (press.key, modifiers) {
+        switch (press.key, modifiers) {
         // Slider navigation
         case (.leftArrow,  []):
             scrollController.captureSelectionViewportY(anchorLine: viewModel.selectedDisplayLine)
@@ -113,6 +114,7 @@ switch (press.key, modifiers) {
         case (.space,      []):        scrollController.pageDown()
         case (.space,      .shift):    scrollController.pageUp()
         case (KeyEquivalent("l"), .command): onOpenGoToLine()
+        case (KeyEquivalent("f"), .command): onOpenSearch()
         default: return .ignored
         }
         return .handled
@@ -127,6 +129,7 @@ public struct TimeMachineView: View {
     @State private var selectedDetailExpanded: Bool = true
     @State private var scrollController = BlameScrollController()
     @State private var showFindBar: Bool = false
+    @State private var findBarMode: FindBarMode = .goToLine
     @State private var pulseLineId: Int? = nil
     @State private var scrollerStyle: NSScroller.Style = NSScroller.preferredScrollerStyle
     @FocusState private var isViewFocused: Bool
@@ -241,7 +244,7 @@ public struct TimeMachineView: View {
             .overlay(alignment: .topTrailing) {
                 if showFindBar {
                     FindBarView(
-                        mode: .goToLine,
+                        mode: findBarMode,
                         totalLines: viewModel.blame?.lines.count ?? 0,
                         onGoToLine: { lineNumber in
                             scrollController.scrollToLine(lineNumber)
@@ -251,6 +254,14 @@ public struct TimeMachineView: View {
                                 pulseLineId = nil
                             }
                         },
+                        initialSearchQuery: viewModel.searchQuery,
+                        onSearchQueryChange: { query in
+                            viewModel.updateSearchQuery(query)
+                        },
+                        searchMatchCount: viewModel.searchMatches.count,
+                        currentSearchMatchIndex: viewModel.currentSearchMatchIndex,
+                        onPreviousMatch: { viewModel.previousSearchMatch() },
+                        onNextMatch: { viewModel.nextSearchMatch() },
                         onDismiss: {
                             withAnimation(.easeIn(duration: 0.15)) {
                                 showFindBar = false
@@ -262,6 +273,11 @@ public struct TimeMachineView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .zIndex(1)
                 }
+            }
+            .onChange(of: viewModel.searchScrollTrigger) { _, _ in
+                let idx = viewModel.currentSearchMatchIndex
+                guard idx >= 0, idx < viewModel.searchMatches.count else { return }
+                scrollController.scrollToLine(viewModel.searchMatches[idx].lineId)
             }
 
             // Selected commit detail (only when a blame group is selected)
@@ -285,18 +301,30 @@ public struct TimeMachineView: View {
         .focusEffectDisabled()
         .focused($isViewFocused)
         .navigationTitle(viewModel.fileName)
-        .modifier(KeyboardNavigation(viewModel: viewModel, scrollController: scrollController, onOpenGoToLine: {
-            withAnimation(.easeOut(duration: 0.2)) {
-                showFindBar = true
+        .modifier(KeyboardNavigation(
+            viewModel: viewModel,
+            scrollController: scrollController,
+            onOpenGoToLine: {
+                findBarMode = .goToLine
+                withAnimation(.easeOut(duration: 0.2)) {
+                    showFindBar = true
+                }
+            },
+            onOpenSearch: {
+                findBarMode = .search
+                withAnimation(.easeOut(duration: 0.2)) {
+                    showFindBar = true
+                }
+            },
+            onEscape: {
+                if showFindBar {
+                    withAnimation(.easeIn(duration: 0.15)) { showFindBar = false }
+                    isViewFocused = true
+                } else {
+                    viewModel.clearSelection()
+                }
             }
-        }, onEscape: {
-            if showFindBar {
-                withAnimation(.easeIn(duration: 0.15)) { showFindBar = false }
-                isViewFocused = true
-            } else {
-                viewModel.clearSelection()
-            }
-        }))
+        ))
         .task {
             await viewModel.loadHistory()
             isViewFocused = true
