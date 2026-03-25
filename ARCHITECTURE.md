@@ -411,8 +411,17 @@ for creating new document windows:
 
 **`DocumentWindowContent`** (private View in the executable target) wraps
 `TimeMachineView` for each window. It creates its own `@State TimeMachineViewModel`
-from the window's file path string, and attaches installer alert modifiers and
-the `cliInstallerState` focused value.
+from the window's file path string, attaches installer alert modifiers and
+the `cliInstallerState` focused value, and applies `WindowFramePersistence` as
+a background view to save/restore the window frame.
+
+**`WindowFramePersistence`** (`NSViewRepresentable`) saves and restores document
+window frame across launches using `UserDefaults` key `"documentWindowFrame"`.
+On attach it defers `window.setFrame(_:display:)` by one runloop pass so that
+SwiftUI's initial layout does not override the restored frame. It then observes
+`NSWindow.didResizeNotification` and `NSWindow.didMoveNotification` to persist
+the updated frame. All document windows share the same saved frame ("last used"
+geometry).
 
 **`AppDelegate`** (`@NSApplicationDelegateAdaptor`) returns `false` from
 `applicationShouldTerminateAfterLastWindowClosed` so the app stays alive with

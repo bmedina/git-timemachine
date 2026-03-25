@@ -142,6 +142,61 @@ private struct TimeMachineCommands: Commands {
     }
 }
 
+// MARK: - WindowFramePersistence
+
+/// Saves and restores the document window frame across launches via UserDefaults.
+/// Uses NSViewRepresentable to get a reference to the underlying NSWindow.
+private struct WindowFramePersistence: NSViewRepresentable {
+    static let key = "documentWindowFrame"
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            context.coordinator.attach(to: window)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        private var observations: [Any] = []
+
+        func attach(to window: NSWindow) {
+            // Restore saved frame — deferred so it runs after SwiftUI's initial layout
+            if let saved = UserDefaults.standard.string(forKey: WindowFramePersistence.key) {
+                let rect = NSRectFromString(saved)
+                if rect != .zero {
+                    DispatchQueue.main.async {
+                        window.setFrame(rect, display: true, animate: false)
+                    }
+                }
+            }
+
+            let nc = NotificationCenter.default
+            observations.append(
+                nc.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
+                    self?.save(window)
+                })
+            observations.append(
+                nc.addObserver(forName: NSWindow.didMoveNotification, object: window, queue: .main) { [weak self] _ in
+                    self?.save(window)
+                })
+        }
+
+        private func save(_ window: NSWindow) {
+            UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: WindowFramePersistence.key)
+        }
+
+        deinit {
+            observations.forEach { NotificationCenter.default.removeObserver($0) }
+        }
+    }
+}
+
 // MARK: - DocumentWindowContent
 
 /// Per-window content that creates its own ViewModel and wires up installer alerts.
@@ -159,6 +214,7 @@ private struct DocumentWindowContent: View {
 
     var body: some View {
         TimeMachineView(viewModel: viewModel)
+            .background(WindowFramePersistence())
             .focusedValue(\.cliInstallerState, installer)
             // Successful install confirmation
             .alert("Command Line Tool Installed", isPresented: $installer.showInstallSuccess) {
