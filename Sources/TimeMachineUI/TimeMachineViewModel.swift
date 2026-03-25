@@ -390,6 +390,29 @@ public final class TimeMachineViewModel {
         }
     }
 
+    /// True when there is a prior commit to diff against.
+    public var canDiffAgainstPreviousVersion: Bool {
+        history != nil && Int(currentIndex) > 0
+    }
+
+    /// Launches `git difftool` comparing the current commit against the previous one.
+    /// Fire-and-forget: opens the configured external diff tool and returns immediately.
+    public func diffAgainstPreviousVersion() {
+        guard canDiffAgainstPreviousVersion, let history else { return }
+        let idx = Int(currentIndex)
+        let current = history.entry(atSliderIndex: idx)
+        let prev = history.entry(atSliderIndex: idx - 1)
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = [
+            "git", "-C", repoRoot, "difftool", "--no-prompt",
+            "\(prev.commit.id):\(prev.filePath)",
+            "\(current.commit.id):\(current.filePath)"
+        ]
+        try? process.run()
+    }
+
     /// Formatted date for the current commit, for display in the slider.
     public var currentCommitDate: String {
         guard let date = currentCommit?.authorDate else { return "" }

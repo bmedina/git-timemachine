@@ -131,6 +131,11 @@ public struct TimeMachineView: View {
         self.fontConfig = fontConfig
     }
 
+    public init(viewModel: TimeMachineViewModel, fontConfig: FontConfig = FontConfig()) {
+        _viewModel = State(initialValue: viewModel)
+        self.fontConfig = fontConfig
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             if let history = viewModel.history {

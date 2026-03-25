@@ -407,7 +407,11 @@ Loading indicator while blame computes.
   - Jump to commit
   - View PR on Github
 - Main menu items
-  - Diff against previous version (launch in git difftool)
+  - DONE: Diff against previous version (launch in git difftool)
+    - Currently fire-and-forget: if no difftool is configured, nothing visible happens.
+      On macOS with Xcode CLT installed git defaults to `opendiff` (FileMerge), which
+      covers most developers. If silent failure becomes a problem, watch the process's
+      `terminationHandler` and surface stderr via the existing error banner.
 - Handle edge cases: empty files, binary files (warning), files with no history
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures

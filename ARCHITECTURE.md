@@ -323,8 +323,17 @@ public enum GitTimeMachineError: LocalizedError {
 `GitTimeMachineCommand` (swift-argument-parser) takes a file path argument.
 Before launching the UI, it synchronously validates the file exists, checks
 git version ≥ 2.20, and finds the repository root. Then it creates an
-`NSWindow` with `NSHostingView`, sets up an `AppDelegate` with Quit (⌘Q)
-and Close Window (⌘W) menu items, and runs `NSApplication`.
+`NSWindow` with `NSHostingView` and runs `NSApplication`.
+
+`TimeMachineViewModel` is constructed in `run()` via `MainActor.assumeIsolated`
+(safe because `run()` is called on the main thread before `NSApp.run()`), then
+passed to both `TimeMachineView` (via its `init(viewModel:)`) and `AppDelegate`
+so the delegate can drive menu validation.
+
+`AppDelegate` (`@MainActor`) builds the main menu and implements
+`NSMenuItemValidation`. Current menu items:
+- **App menu**: Quit (⌘Q)
+- **File menu**: Diff Against Previous Version (⌘D), Close Window (⌘W)
 
 ## Testing Strategy
 

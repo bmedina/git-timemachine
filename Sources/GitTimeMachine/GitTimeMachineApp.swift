@@ -68,12 +68,19 @@ struct GitTimeMachineCommand: ParsableCommand {
         window.center()
 
         let provider = GitCLI()
-        let view = TimeMachineView(provider: provider, filePath: absPath, repoRoot: repoRoot)
-        window.contentView = NSHostingView(rootView: view)
-        window.makeKeyAndOrderFront(nil)
+        // run() is synchronous and called before NSApp.run(), so we are on the
+        // main thread — MainActor.assumeIsolated lets us construct @MainActor
+        // objects here and wire them together.
+        MainActor.assumeIsolated {
+            let viewModel = TimeMachineViewModel(provider: provider, filePath: absPath, repoRoot: repoRoot)
+            let view = TimeMachineView(viewModel: viewModel)
+            window.contentView = NSHostingView(rootView: view)
+            window.makeKeyAndOrderFront(nil)
 
-        let delegate = AppDelegate()
-        app.delegate = delegate
+            let delegate = AppDelegate()
+            delegate.viewModel = viewModel
+            app.delegate = delegate
+        }
         app.activate(ignoringOtherApps: true)
         app.run()
     }
@@ -100,7 +107,10 @@ extension GitTimeMachineCommand {
     }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor
+class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    var viewModel: TimeMachineViewModel?
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
     }
@@ -118,11 +128,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // File menu
         let fileMenuItem = NSMenuItem()
         let fileMenu = NSMenu(title: "File")
-        let closeItem = NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        fileMenu.addItem(closeItem)
+        let diffItem = NSMenuItem(title: "Diff Against Previous Version", action: #selector(diffAgainstPreviousVersion), keyEquivalent: "d")
+        fileMenu.addItem(diffItem)
+        fileMenu.addItem(NSMenuItem.separator())
+        fileMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileMenuItem.submenu = fileMenu
         mainMenu.addItem(fileMenuItem)
 
         NSApplication.shared.mainMenu = mainMenu
+    }
+
+    @objc func diffAgainstPreviousVersion() {
+        viewModel?.diffAgainstPreviousVersion()
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(diffAgainstPreviousVersion) {
+            return viewModel?.canDiffAgainstPreviousVersion ?? false
+        }
+        return true
     }
 }
