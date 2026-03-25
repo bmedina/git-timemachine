@@ -4,13 +4,13 @@
 
 A floating overlay bar anchored flush to the top-right corner of the blame content area.
 Animated slide-down + fade-in on open; slide-up + fade-out on close.
-Shared UI for multiple modes — go-to-line done, text search coming next.
+Shared UI for multiple modes — go-to-line and search both done.
 
 **Keyboard shortcuts:**
 | Shortcut | Action |
 |----------|--------|
 | `Cmd+L` | Open go-to-line |
-| `Cmd+F` | Open search *(Slice 2)* |
+| `Cmd+F` | Open search |
 | `Escape` | Dismiss find bar (or clear selection if bar is closed) |
 
 ---
@@ -39,6 +39,12 @@ relying on animation transaction propagation through `LazyVStack`.
 dismisses the find bar if open, otherwise clears selection. This works regardless of SwiftUI
 focus state inside the overlay.
 
+### Search scroll-on-open suppression
+`updateSearchQuery()` is a no-op when the query hasn't changed. This prevents the find bar's
+`onAppear` (which sets `searchInput = initialSearchQuery`) from triggering a scroll to match 0
+when the bar is re-opened with a prior query. The viewport stays put; the user can type a new
+term or press Enter/chevrons to navigate from where they left off.
+
 ---
 
 ## Implementation Slices
@@ -50,17 +56,19 @@ focus state inside the overlay.
 - Escape dismisses; returns focus to main view
 - Scroll bar offset so bar never overlaps the scroll bar
 
-### Slice 2 — Search bar + match counting
-- Add `.search` case to `FindBarMode`; `Cmd+F` opens it
+### ✅ Slice 2 — Search bar + match counting (complete)
+- `.search` case added to `FindBarMode`; `Cmd+F` opens it
 - Search state in `TimeMachineViewModel`:
   - `searchQuery: String`
-  - `searchMatches: [(lineIndex: Int, range: Range<String.Index>)]`
-  - `currentMatchIndex: Int`
-- Debounced (~100ms) case-insensitive substring scan across all `blame.lines`
-- Match count label: "3 of 17" / "No results"
-- Chevron up/down buttons for next/previous match
-- Scroll to first match on open; scroll to current match on nav
-- `Cmd+F` while bar is already open re-focuses the text field
+  - `searchMatches: [SearchMatch]` — each holds `lineId: Int` and `range: Range<String.Index>`
+  - `currentSearchMatchIndex: Int` (0-based; -1 if no matches)
+  - `searchScrollTrigger: Int` — incremented on each scroll-worthy change; observed by `TimeMachineView`
+- Debounced (~100ms) case-insensitive substring scan across all `blame.lines`; all occurrences per line
+- Match count label: "3 of 17" / "No results" (red); hidden when query is empty
+- Chevron up/down buttons for next/previous match (wrap-around)
+- Scrolls to current match via `BlameScrollController`; re-runs search on every blame load
+- Prior query is restored when bar re-opens; no auto-scroll until user navigates
+- `SearchMatch.range` stored now for use in Slice 3 highlighting
 
 ### Slice 3 — In-row match highlighting
 - `BlameLineRow` gains `searchHighlights: [Range<String.Index>]` and `isCurrentMatch: Bool`
@@ -72,7 +80,6 @@ focus state inside the overlay.
 
 ### Slice 4 — Search keyboard polish
 - `Enter` / `Shift+Enter` in the search field → next / previous match
-- Wrap-around at end/start of match list
 - "No results" visual state (red tint on text field)
 - Pressing `Cmd+L` while search is open switches mode in-place
 - Pressing `Cmd+F` while go-to-line is open switches mode in-place
