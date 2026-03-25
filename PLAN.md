@@ -427,7 +427,8 @@ Loading indicator while blame computes.
 ### Future features
 - Multi-doc support
 - DONE: Color the slider for how long the current selection is alive
-- Separate commit details for current commit vs. selected section
+- DONE: Separate commit details for current commit vs. selected section
+- Go to specific commit. If the file was not changed in that commit, show a message and go to what the file *did* look like at that commit.
 - Color legend
 - Better coloring (non-linear scale)
 
