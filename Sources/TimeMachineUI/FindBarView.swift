@@ -55,6 +55,9 @@ struct FindBarView: View {
             searchInput = initialSearchQuery
             isInputFocused = true
         }
+        .onChange(of: mode) {
+            isInputFocused = true
+        }
     }
 
     @ViewBuilder
