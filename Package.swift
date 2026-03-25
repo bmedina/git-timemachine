@@ -11,12 +11,14 @@ let package = Package(
     targets: [
         .target(
             name: "TimeMachineCore",
-            path: "Sources/TimeMachineCore"
+            path: "Sources/TimeMachineCore",
+            swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),
         .target(
             name: "TimeMachineUI",
             dependencies: ["TimeMachineCore"],
-            path: "Sources/TimeMachineUI"
+            path: "Sources/TimeMachineUI",
+            swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),
         .executableTarget(
             name: "git-timemachine",
@@ -25,13 +27,15 @@ let package = Package(
                 "TimeMachineUI",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
-            path: "Sources/GitTimeMachine"
+            path: "Sources/GitTimeMachine",
+            swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),
         .testTarget(
             name: "TimeMachineCoreTests",
             dependencies: ["TimeMachineCore"],
             path: "Tests/TimeMachineCoreTests",
-            exclude: ["Fixtures"]
+            exclude: ["Fixtures"],
+            swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),
     ]
 )
