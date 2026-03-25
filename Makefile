@@ -12,6 +12,7 @@ build:
 bundle: build
 	mkdir -p $(MACOS_DIR) $(RESOURCES_DIR)
 	cp .build/release/GitTimeMachineApp $(MACOS_DIR)/GitTimeMachine
+	cp .build/release/git-timemachine $(MACOS_DIR)/git-timemachine
 	cp Resources/AppIcon.icns $(RESOURCES_DIR)/AppIcon.icns
 	cp Resources/Info.plist $(CONTENTS)/Info.plist
 

@@ -5,12 +5,15 @@ blame-annotated content at any point in its history, with a slider to travel thr
 
 ## Package Structure
 
-Three SPM targets, layered with clear dependency direction:
+Four SPM targets; two executables embedded in the app bundle:
 
 ```
-GitTimeMachineApp (executable → compiled as GitTimeMachine in the app bundle)
+GitTimeMachineApp (executable → GitTimeMachine in the bundle)
   └── TimeMachineUI (SwiftUI views + ViewModel)
         └── TimeMachineCore (models, git operations, protocol)
+
+git-timemachine (CLI executable → git-timemachine in the bundle)
+  └── Foundation only
 ```
 
 **Platform:** macOS 15+
@@ -19,6 +22,8 @@ GitTimeMachineApp (executable → compiled as GitTimeMachine in the app bundle)
 Sources/
   GitTimeMachine/
     GitTimeMachineApp.swift         GUI entry point, window setup
+  CLI/
+    main.swift                      CLI entry point; resolves path, launches .app via `open`
 Resources/
   AppIcon.icns                      App icon (copied from Time Machine.app)
   Info.plist                        Bundle metadata (identifier, name, icon, min OS)
@@ -426,8 +431,32 @@ imports `TimeMachineUI` to access both.
 
 `NSApplication.shared.setActivationPolicy(.regular)` is called explicitly in
 `init()` because without a proper `.app` bundle (e.g. when running via
-`swift run`), macOS defaults to a non-GUI activation policy and no window appears.
-When running from the bundle, the call is redundant but harmless.
+`swift run GitTimeMachineApp`), macOS defaults to a non-GUI activation policy and
+no window appears. When running from the bundle, the call is redundant but harmless.
+
+### CLI Entry Point
+
+`Sources/CLI/main.swift` (~30 lines, Foundation only):
+
+1. Validates that a file path argument was provided.
+2. Resolves it to an absolute path and checks the file exists (fast fail with a
+   clear error message).
+3. Locates the `.app` bundle by navigating three directories up from its own
+   executable path (`Contents/MacOS/git-timemachine` → `../../..`).
+4. Launches the GUI via `open <app-path> --args <absolute-file-path>` and exits.
+
+The CLI is embedded alongside the GUI executable:
+
+```
+GitTimeMachine.app/
+  Contents/
+    MacOS/
+      GitTimeMachine       (GUI)
+      git-timemachine      (CLI)
+    Resources/
+      AppIcon.icns
+    Info.plist
+```
 
 All validation (file exists, git version ≥ 2.20, repo root) happens asynchronously
 inside `TimeMachineViewModel.validateAndLoad()`, triggered by `TimeMachineView.task`.

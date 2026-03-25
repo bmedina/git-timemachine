@@ -27,6 +27,11 @@ let package = Package(
             path: "Sources/GitTimeMachine",
             swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),
+        .executableTarget(
+            name: "git-timemachine",
+            path: "Sources/CLI",
+            swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
+        ),
         .testTarget(
             name: "TimeMachineCoreTests",
             dependencies: ["TimeMachineCore"],
