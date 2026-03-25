@@ -45,6 +45,19 @@ focus state inside the overlay.
 when the bar is re-opened with a prior query. The viewport stays put; the user can type a new
 term or press Enter/chevrons to navigate from where they left off.
 
+### Search highlight clearing
+`TimeMachineView` calls `viewModel.updateSearchQuery("")` in three places: `onDismiss` (close
+button or Escape from within the TextField), `onEscape` (Escape from the main view while the
+bar is open), and `onOpenGoToLine` (switching to go-to-line mode). This ensures highlights
+disappear immediately whenever the user leaves search mode.
+
+### Mode-switch focus
+When the find bar is already visible and the mode changes, `.onAppear` does not re-fire.
+`FindBarView` uses `.onChange(of: mode)` with `Task { @MainActor in isInputFocused = true }`
+to re-focus the new TextField. The `Task` is necessary because the mode switch swaps which
+TextField is in the view hierarchy; a synchronous assignment would target the old field before
+SwiftUI renders the new one.
+
 ---
 
 ## Implementation Slices
@@ -71,15 +84,16 @@ term or press Enter/chevrons to navigate from where they left off.
 - `SearchMatch.range` stored now for use in Slice 3 highlighting
 
 ### ✅ Slice 3 — In-row match highlighting (complete)
-- `BlameLineRow` gains `searchHighlights: [Range<String.Index>]` and `isCurrentMatch: Bool`
-- Code content `Text` built by splitting line at match ranges and concatenating styled fragments:
-  - All matches: `Color.yellow.opacity(0.3)` background
-  - Current match: `Color.orange.opacity(0.5)` background
-- No highlighting when `searchQuery` is empty (zero overhead on normal use)
-- `BlameTextView` receives match data from ViewModel and passes computed highlights per row
+- `BlameLineRow` gains `searchHighlights: [Range<String.Index>]` and `currentMatchRange: Range<String.Index>?`
+- Content rendered as `Text(AttributedString)` with `swiftUI.backgroundColor`:
+  - All matches: `Color.yellow.opacity(0.3)`
+  - Current match: `Color.orange.opacity(0.5)`
+- `BlameTextView` builds a `[lineId: [ranges]]` dict and passes per-row data to each row
+- No highlighting when query is empty (zero overhead on normal use)
+- Highlights clear immediately on dismiss, Escape, or switch to go-to-line
 
 ### Slice 4 — Search keyboard polish
-- `Enter` / `Shift+Enter` in the search field → next / previous match
-- "No results" visual state (red tint on text field)
-- Pressing `Cmd+L` while search is open switches mode in-place
-- Pressing `Cmd+F` while go-to-line is open switches mode in-place
+- ✅ `Enter` in the search field → next match (done in Slice 2)
+- ✅ `Cmd+L` / `Cmd+F` switch mode in-place with correct focus (done + fixed)
+- `Shift+Enter` in the search field → previous match
+- "No results" red tint on the text field itself (match count label already turns red)
