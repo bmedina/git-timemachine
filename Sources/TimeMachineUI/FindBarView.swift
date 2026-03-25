@@ -56,7 +56,7 @@ struct FindBarView: View {
             isInputFocused = true
         }
         .onChange(of: mode) {
-            isInputFocused = true
+            Task { @MainActor in isInputFocused = true }
         }
     }
 
