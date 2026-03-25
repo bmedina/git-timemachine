@@ -401,13 +401,13 @@ Loading indicator while blame computes.
     already; preloading them doubles the background work for no visible gain.
   - DONE: **Incremental lifetime bands** — update selection lifetime progressively as blames are
     cached, rather than waiting for 100% preload completion.
-- Show commit hash on second line of gutter. Consider renaming "Jump to Introducing Commit" to "Jump to Commit <Short SHA>"
-- Context menus
+- DONE: Show commit hash on second line of gutter. Consider renaming "Jump to Introducing Commit" to "Jump to Commit <Short SHA>"
+- DONE: Context menus
   - Copy commit hash
   - Jump to commit
   - View commit on Github
 - Tooltips on the gutter to show more info.  
-- Main menu items
+- DONE: Main menu items
   - DONE: Diff against previous version (launch in git difftool)
     - Currently fire-and-forget: if no difftool is configured, nothing visible happens.
       On macOS with Xcode CLT installed git defaults to `opendiff` (FileMerge), which

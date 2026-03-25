@@ -323,11 +323,12 @@ public enum GitTimeMachineError: LocalizedError {
     case parseError(context: String)
     case fileNotInHistory(path: String)
     case gitVersionTooOld(found: String, minimum: String)
+    case binaryFile(path: String)
 }
 ```
 
 - **Pre-window errors** (bad path, not a repo, git too old): print to stderr, exit 1
-- **In-UI errors** (blame load failure): shown as red text in content area
+- **In-UI errors** (blame load failure, binary file): shown as red text in content area
 - **Prefetch errors**: silently discarded
 - **Detail commit errors**: falls back to summary-only commit from blame/history
 - **Large commit bodies**: truncated to 2000 chars in `CommitDetailView` — `Text().textSelection(.enabled)` on macOS backs the view with a full `NSTextView` and forces synchronous layout of the entire string, causing multi-second freezes for 60KB+ merge commit messages

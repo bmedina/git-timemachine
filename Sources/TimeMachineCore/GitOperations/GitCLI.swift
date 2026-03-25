@@ -23,12 +23,27 @@ public actor GitCLI: TimeMachineDataProvider {
     }
 
     public func blame(for filePath: String, at commitHash: String, in repoPath: String) async throws -> BlameResult {
+        if await isBinaryFile(filePath, at: commitHash, in: repoPath) {
+            throw GitTimeMachineError.binaryFile(path: filePath)
+        }
         let output = try await run(
             ["git", "blame", "--porcelain", commitHash, "--", filePath],
             workingDirectory: repoPath
         )
         let parser = BlameParser()
         return parser.parse(output, commitHash: commitHash, filePath: filePath)
+    }
+
+    /// Returns true if the file at the given commit is binary, using `git diff --numstat`
+    /// against the empty tree. Binary files are reported as `-\t-\t<path>` in numstat output.
+    private func isBinaryFile(_ filePath: String, at commitHash: String, in repoPath: String) async -> Bool {
+        // The empty tree SHA is a git constant representing an empty repository state.
+        let emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+        guard let output = try? await run(
+            ["git", "diff", "--numstat", emptyTree, commitHash, "--", filePath],
+            workingDirectory: repoPath
+        ) else { return false }
+        return output.hasPrefix("-\t-\t")
     }
 
     public func fileHistory(for filePath: String, in repoPath: String) async throws -> FileHistory {

@@ -7,6 +7,7 @@ public enum GitTimeMachineError: LocalizedError {
     case parseError(context: String)
     case fileNotInHistory(path: String)
     case gitVersionTooOld(found: String, minimum: String)
+    case binaryFile(path: String)
 
     public var errorDescription: String? {
         switch self {
@@ -19,9 +20,11 @@ public enum GitTimeMachineError: LocalizedError {
         case .parseError(let context):
             return "Parse error: \(context)"
         case .fileNotInHistory(let path):
-            return "File has no git history: \(path)"
+            return "File has no git history:\n\(path)"
         case .gitVersionTooOld(let found, let minimum):
             return "Git version \(found) is too old, minimum required: \(minimum)"
+        case .binaryFile(let path):
+            return "Binary file cannot be annotated:\n\(path)"
         }
     }
 }
