@@ -50,7 +50,8 @@ Makefile                            build / bundle / install targets
     ColorMapping.swift              Date → green gradient background color
     FontConfig.swift                Configurable monospace font
     FindBarView.swift               Floating overlay bar (go-to-line, text search)
-    FocusedValues.swift             FocusedValues extension + TimeMachineViewActions for menu integration
+    FocusedValues.swift             FocusedValues extension + TimeMachineViewActions + CLIInstallerState key
+    CLIInstaller.swift              CLIInstallStatus, CLIInstaller (static helpers), CLIInstallerState (@Observable)
 Tests/
   TimeMachineCoreTests/
     BlameParserTests.swift          Fixture-based porcelain parser tests
@@ -397,9 +398,10 @@ before the event loop starts). If no file argument is present (launched via URL
 scheme or Finder), `filePath` is set to `""` and the app stays open, waiting
 for `.onOpenURL` to deliver the file.
 
-The `body` declares a single `Window` scene containing `TimeMachineView`, with
-`.commands { TimeMachineCommands() }` to add custom menu items, and
-`.onOpenURL` to handle `git-timemachine://open?file=<encoded-path>` URLs.
+The `body` declares a single `Window` scene containing `MainWindowContent` (a private
+view in the executable target), with `.commands { TimeMachineCommands() }` to add
+custom menu items. `MainWindowContent` wraps `TimeMachineView` and adds `.onOpenURL`
+handling, install-prompt `.alert()` modifiers, and `.focusedValue(\.cliInstallerState, …)`.
 No `AppDelegate` is used.
 
 ### URL Scheme
@@ -451,7 +453,8 @@ internals.
 The `FocusedValues` extension and `TimeMachineViewActions` struct live in
 `Sources/TimeMachineUI/FocusedValues.swift`, exported from the `TimeMachineUI` module.
 `TimeMachineCommands` lives in the executable target (`GitTimeMachineApp.swift`) and
-imports `TimeMachineUI` to access both.
+imports `TimeMachineUI` to access both. It also reads `\.cliInstallerState` to drive
+the **Git TimeMachine > Install Command Line Tool…** menu item.
 
 ⌘W (Close Window) is provided automatically by SwiftUI's `Window` scene.
 
@@ -472,11 +475,36 @@ GitTimeMachine.app/
     Info.plist
 ```
 
+### CLI Install
+
 The command-line tool is a shell script installed to `/usr/local/bin/git-timemachine`
-by the in-app "Install Command Line Tool" menu item (see `CLIInstaller`). The script
-opens `git-timemachine://open?file=<encoded-path>` via the URL scheme, so macOS
-Launch Services finds the app wherever it lives. If the app is already running, the
-URL is delivered to the existing instance, which calls `switchFile(to:)`.
+by the in-app **Git TimeMachine > Install Command Line Tool…** menu item. The script
+opens `git-timemachine://open?file=<encoded-path>` via the URL scheme, so macOS Launch
+Services finds the app wherever it lives. If the app is already running, the URL is
+delivered to the existing instance, which calls `switchFile(to:)`.
+
+`CLIInstaller` (static helpers) and `CLIInstallerState` (`@Observable` class) live in
+`TimeMachineUI/CLIInstaller.swift`. `CLIInstallerState` is held by `GitTimeMachineApp`,
+published via `FocusedValues.cliInstallerState`, and read by `TimeMachineCommands`.
+
+**Install status** is one of:
+- `.notInstalled` — file absent
+- `.installed` — our script, content matches exactly
+- `.installedStale` — our marker present but content differs (app was updated)
+- `.foreignBinary` — file present but our marker is absent
+
+**Install mechanism:** `CLIInstaller.install()` writes the script to a temp file, then
+runs `install -m 755 <tmp> /usr/local/bin/git-timemachine` via AppleScript
+`do shell script ... with administrator privileges` on a background thread.
+
+**Alerts (in `MainWindowContent`):**
+- `.foreignBinary` menu click → confirmation alert before overwriting
+- Install failure → error alert
+
+**Menu item label** (in the app menu via `CommandGroup(after: .appInfo)`):
+- `.notInstalled` / `.foreignBinary` → "Install Command Line Tool…"
+- `.installed` → "Command Line Tool Installed ✓" (disabled)
+- `.installedStale` → "Update Command Line Tool…"
 
 All validation (file exists, git version ≥ 2.20, repo root) happens asynchronously
 inside `TimeMachineViewModel.validateAndLoad()`, triggered by `TimeMachineView.task`.

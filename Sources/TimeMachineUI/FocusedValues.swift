@@ -15,4 +15,6 @@ extension FocusedValues {
     @Entry public var timeMachineViewModel: TimeMachineViewModel? = nil
     /// View-local actions published by `TimeMachineView` while it holds focus.
     @Entry public var timeMachineViewActions: TimeMachineViewActions? = nil
+    /// The shared CLI installer state, published by the window content so menu commands can read it.
+    @Entry public var cliInstallerState: CLIInstallerState? = nil
 }
