@@ -5,6 +5,8 @@ import TimeMachineCore
 struct CommitDetailView: View {
     let commit: Commit
     var githubRepoURL: URL?
+    @Binding var isExpanded: Bool
+    @Binding var panelHeight: CGFloat
 
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -14,11 +16,11 @@ struct CommitDetailView: View {
     }()
 
     private static let bodyDisplayLimit = 2000
+    private static let expandedMinHeight: CGFloat = 150
 
     private var displayBody: String {
         guard commit.body.count > Self.bodyDisplayLimit else { return commit.body }
         let truncated = String(commit.body.prefix(Self.bodyDisplayLimit))
-        // Trim to the last newline so we don't cut mid-line
         let cutPoint = truncated.lastIndex(of: "\n") ?? truncated.endIndex
         return String(truncated[..<cutPoint])
     }
@@ -33,40 +35,77 @@ struct CommitDetailView: View {
     }
 
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
+            // Collapsed header — always visible
+            Button(action: toggleExpanded) {
+                HStack(spacing: 8) {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 10)
+
+                    Text(commit.summary)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    Spacer()
+
                     hashLabel
+                        .font(.caption)
 
                     Label(commit.author, systemImage: "person")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
 
                     Label(Self.dateFormatter.string(from: commit.authorDate), systemImage: "calendar")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-
-                    Spacer()
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
-                Text(commit.summary)
-                    .font(.headline)
+            // Expanded body
+            if isExpanded {
+                Divider()
+                    .padding(.horizontal, 10)
 
-                if !commit.body.isEmpty {
-                    Text(displayBody)
-                        .font(.system(.body, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !commit.body.isEmpty {
+                            Text(displayBody)
+                                .font(.system(.body, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
 
-                    if isTruncated {
-                        Text("… \(commit.body.count - displayBody.count) more characters")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            if isTruncated {
+                                Text("… \(commit.body.count - displayBody.count) more characters")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        } else {
+                            Text("No additional details")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private func toggleExpanded() {
+        isExpanded.toggle()
+        if isExpanded {
+            panelHeight = max(panelHeight, Self.expandedMinHeight)
+        }
     }
 
     @ViewBuilder

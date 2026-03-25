@@ -117,7 +117,10 @@ switch (press.key, modifiers) {
 
 public struct TimeMachineView: View {
     @State private var viewModel: TimeMachineViewModel
-    @State private var detailHeight: CGFloat = 100
+    @State private var currentDetailHeight: CGFloat = 40
+    @State private var currentDetailExpanded: Bool = false
+    @State private var selectedDetailHeight: CGFloat = 40
+    @State private var selectedDetailExpanded: Bool = false
     @State private var scrollController = BlameScrollController()
     @FocusState private var isViewFocused: Bool
     private let fontConfig: FontConfig
@@ -142,8 +145,6 @@ public struct TimeMachineView: View {
                 CommitSlider(
                     currentIndex: $viewModel.currentIndex,
                     maxIndex: history.sliderMaxIndex,
-                    commitSummary: viewModel.currentCommit?.summary ?? "",
-                    commitDate: viewModel.currentCommitDate,
                     selectionLifetime: viewModel.selectionLifetime,
                     onChange: { index in
                         scrollController.captureSelectionViewportY(anchorLine: viewModel.selectedDisplayLine)
@@ -156,7 +157,25 @@ public struct TimeMachineView: View {
                         total: viewModel.preloadTotal
                     )
                 }
-                Divider()
+
+                // Current commit detail (always visible when history loaded)
+                if let commit = viewModel.currentDetailCommit {
+                    Divider()
+                    CommitDetailView(
+                        commit: commit,
+                        githubRepoURL: viewModel.githubRepoURL,
+                        isExpanded: $currentDetailExpanded,
+                        panelHeight: $currentDetailHeight
+                    )
+                    .frame(height: currentDetailExpanded ? currentDetailHeight : nil)
+                    if currentDetailExpanded {
+                        DetailDivider(height: $currentDetailHeight)
+                    } else {
+                        Divider()
+                    }
+                } else {
+                    Divider()
+                }
             }
 
             VStack(spacing: 0) {
@@ -202,23 +221,18 @@ public struct TimeMachineView: View {
                     Spacer()
                 }
 
-                if viewModel.selectionMissing {
-                    HStack(spacing: 4) {
-                        Image(systemName: "info.circle")
-                        Text("Selected line is not present at this commit")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 8)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                }
             }
 
-            if let commit = viewModel.detailCommit {
-                DetailDivider(height: $detailHeight)
-                CommitDetailView(commit: commit, githubRepoURL: viewModel.githubRepoURL)
-                    .frame(height: detailHeight)
+            // Selected commit detail (only when a blame group is selected)
+            if let commit = viewModel.selectedDetailCommit, viewModel.selectedGroup != nil {
+                DetailDivider(height: $selectedDetailHeight)
+                CommitDetailView(
+                    commit: commit,
+                    githubRepoURL: viewModel.githubRepoURL,
+                    isExpanded: $selectedDetailExpanded,
+                    panelHeight: $selectedDetailHeight
+                )
+                .frame(height: selectedDetailExpanded ? selectedDetailHeight : nil)
             }
         }
         .frame(minWidth: 800, minHeight: 600)

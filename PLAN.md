@@ -237,12 +237,11 @@ Selection is anchored by **identity**, not line number:
    same `(commitHash, originalLineNumber)`.
    - If found (e.g., now at display line 542 instead of 42 because lines were added above),
      `scrollTo` it with `.center` anchor to keep it in the same viewport position.
-   - If not found (slider moved to before the commit that introduced the line), show a subtle
-     "selection not present at this commit" indicator. The selection reappears when the slider
-     moves forward past the introducing commit.
+   - If not found (slider moved to before the commit that introduced the line), the
+     selection is cleared.
 
 3. This is robust because: 500 lines added above the selection? We find it by identity and
-   scroll. Line doesn't exist yet? Clear visual feedback. Line was modified in an older
+   scroll. Line doesn't exist yet? Selection clears. Line was modified in an older
    version (different commit hash)? Anchor won't match — correct behavior, it's a different
    version.
 
@@ -359,8 +358,8 @@ originating commit. Selection anchors by identity and persists across slider cha
 - `CommitDetailView` (bottom panel)
 - Line tap handler -> sets selection anchor `(commitHash, originalLineNumber)`
 - On blame reload: scan for matching anchor, `scrollTo` with `.center`
-- "Selection not present at this commit" indicator when anchor not found
-- Detail panel shows selected line's commit or current slider commit
+- Selection clears when anchor not found at current commit
+- Two detail panels: current commit (top, always visible) and selected commit (bottom, only when selection exists)
 
 **Validates:** Full interaction model — slide through time, click lines, selection tracked.
 

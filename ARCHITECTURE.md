@@ -40,10 +40,10 @@ Sources/
   TimeMachineUI/
     TimeMachineView.swift           Top-level layout, keyboard handling
     TimeMachineViewModel.swift      @Observable state, debouncing, selection logic
-    CommitSlider.swift              Horizontal slider with commit metadata
+    CommitSlider.swift              Horizontal slider with index counter
     BlameTextView.swift             LazyVStack of blamed lines, scroll controller
     GutterView.swift                Line number, date, author columns
-    CommitDetailView.swift          Bottom panel with full commit message
+    CommitDetailView.swift          Collapsible commit panel (current + selected), resizable when expanded
     ColorMapping.swift              Date → green gradient background color
     FontConfig.swift                Configurable monospace font
 Tests/
@@ -145,10 +145,13 @@ the ViewModel starts a background preload task that iterates all commits
 (including message body). Progress is shown in a subtle progress bar below the slider.
 
 Commit detail cache is a `[String: Commit]` dictionary in the ViewModel, keyed by SHA.
-`loadDetailCommit()` first checks the cache; on a miss it immediately shows the
-summary-only commit from `blame.commits` (already in memory) so the UI updates
-without waiting, then upgrades to the full commit (with body) once the git subprocess
-completes.
+`loadDetailCommit()` populates both `currentDetailCommit` (always loaded for the slider
+position) and `selectedDetailCommit` (loaded only when a blame group is selected).
+On a cache miss it immediately shows the summary-only commit from `blame.commits`
+(already in memory) so the UI updates without waiting, then upgrades to the full commit
+(with body) once the git subprocess completes. The old single `detailCommit` property
+has been replaced by these two independent properties, with corresponding computed
+helpers `currentDetailHash` and `selectedDetailHash` (replacing the old `detailCommitHash`).
 
 Cache hits return instantly; the slider and group navigation feel snappy for
 previously visited commits.
@@ -159,21 +162,23 @@ previously visited commits.
 TimeMachineView (VStack, owns keyboard focus)
   ├── CommitSlider
   │     Slider with integer steps, oldest-left / newest-right
-  │     Commit counter, date, summary below slider
+  │     Index counter (no commit summary/date text under slider)
   ├── PreloadProgressView (shown during background cache fill)
   ├── Divider
+  ├── CommitDetailView (current commit, collapsed by default)
+  │     Collapsed: summary headline + hash/author/date in caption font
+  │     Expanded: adds full commit body; panel is resizable via DetailDivider
+  ├── DetailDivider (when expanded) or Divider (when collapsed)
   ├── BlameTextView (main content, fills remaining space)
-  │     ScrollViewReader → ScrollView → LazyVStack
-  │       ForEach BlameLineRow
-  │         GutterView (line number, date, author) │ code content
+  │     ScrollView [horizontal + vertical]
+  │       LazyVStack of BlameLineRow
+  │         GutterView (line number, date, author) | code content
   │         Background color from ColorMapping (green gradient by age)
-  │         Tap to select group, highlight selected group
+  │         Tap to select, highlight selected line
   │         Context menu: Copy Commit SHA / Move Slider to This Commit
-  ├── Selection-missing indicator (when anchor not found at current commit)
-  ├── DetailDivider (draggable, 60–400pt range)
-  └── CommitDetailView (bottom panel)
-        SHA, author, date, full commit message
-        Shows selected line's commit, or slider's current commit
+  ├── DetailDivider + CommitDetailView (selected commit, only when selection exists)
+  │     Same collapsed/expanded behavior as current commit panel
+  └── "Selection not present" indicator (when anchor not found at current commit)
 ```
 
 ## ViewModel (TimeMachineViewModel)
@@ -184,7 +189,8 @@ TimeMachineView (VStack, owns keyboard focus)
 
 - `history` / `currentIndex` — file history and slider position
 - `blame` / `staleBlame` — current blame result and faded placeholder during loads
-- `currentCommit` / `detailCommit` — slider commit and full-body detail commit
+- `currentCommit` / `currentDetailCommit` — slider commit and its full-body detail commit (always loaded for the current slider position)
+- `selectedDetailCommit` — full-body detail commit for the selected blame group (nil when no selection)
 - `githubRepoURL` — GitHub repository base URL (nil if remote is not github.com); used to make commit hashes clickable links
 - Selection: `selectionAnchor`, `selectedDisplayLine`, `selectedGroupId`,
   `selectionMissing`, `shouldScrollToSelection`

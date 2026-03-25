@@ -20,12 +20,14 @@ public final class TimeMachineViewModel {
     // Selection state — the currently selected group from the active blame.
     public var selectedGroup: BlameGroup?
     public var selectedDisplayLine: Int?
-    public var selectionMissing: Bool = false
     public var shouldScrollToSelection: Bool = false
 
-    /// The commit shown in the detail panel (with full message body).
-    public var detailCommit: Commit?
-    private var detailTask: Task<Void, Never>?
+    /// The commit for the current slider position (always shown at top).
+    public var currentDetailCommit: Commit?
+    /// The commit for the selected blame group (shown at bottom, only when selection exists).
+    public var selectedDetailCommit: Commit?
+    private var currentDetailTask: Task<Void, Never>?
+    private var selectedDetailTask: Task<Void, Never>?
 
     /// GitHub repository base URL, if the remote is hosted on github.com.
     /// Used to make commit hashes clickable links in the UI.
@@ -40,12 +42,15 @@ public final class TimeMachineViewModel {
     public var preloadCompleted: Int = 0
     public var isPreloading: Bool = false
 
-    /// The SHA that should be shown in the detail panel.
-    private var detailCommitHash: String? {
-        if let group = selectedGroup, blame != nil {
-            return group.commitHash
-        }
-        return currentCommit?.id
+    /// The SHA for the current slider commit detail.
+    private var currentDetailHash: String? {
+        currentCommit?.id
+    }
+
+    /// The SHA for the selected group's commit detail.
+    private var selectedDetailHash: String? {
+        guard let group = selectedGroup, blame != nil else { return nil }
+        return group.commitHash
     }
 
     let provider: TimeMachineDataProvider
@@ -155,8 +160,6 @@ public final class TimeMachineViewModel {
         currentCommit = entry.commit
         fileName = (entry.filePath as NSString).lastPathComponent
         loadDetailCommit()
-
-        selectionMissing = false
 
         // Cancel any pending debounce and in-flight blame load
         debounceTask?.cancel()
@@ -278,7 +281,6 @@ public final class TimeMachineViewModel {
     public func clearSelection() {
         selectedGroup = nil
         selectedDisplayLine = nil
-        selectionMissing = false
         selectionLifetime = []
         lifetimeTask?.cancel()
         loadDetailCommit()
@@ -299,7 +301,6 @@ public final class TimeMachineViewModel {
     private func selectGroup(_ group: BlameGroup) {
         selectedGroup = group
         selectedDisplayLine = group.lines[0].id
-        selectionMissing = false
         computeSelectionLifetime()
         loadDetailCommit()
     }
@@ -320,7 +321,6 @@ public final class TimeMachineViewModel {
             // Tapping any line in the selected group deselects
             selectedGroup = nil
             selectedDisplayLine = nil
-            selectionMissing = false
             selectionLifetime = []
             lifetimeTask?.cancel()
         } else {
@@ -341,7 +341,6 @@ public final class TimeMachineViewModel {
     private func resolveSelection(in result: BlameResult) {
         guard let current = selectedGroup else {
             selectedDisplayLine = nil
-            selectionMissing = false
             return
         }
 
@@ -356,7 +355,6 @@ public final class TimeMachineViewModel {
             let anchorLine = match.lines.first(where: { $0.originalLineNumber == anchorOriginalLine })
                 ?? match.lines[0]
             selectedDisplayLine = anchorLine.id
-            selectionMissing = false
             shouldScrollToSelection = true
             if shapeChanged {
                 computeSelectionLifetime()
@@ -366,7 +364,6 @@ public final class TimeMachineViewModel {
             selectedDisplayLine = nil
             selectionLifetime = []
             lifetimeTask?.cancel()
-            selectionMissing = true
         }
     }
 
@@ -388,33 +385,59 @@ public final class TimeMachineViewModel {
         }
     }
 
-    /// Fetch full commit detail (including body) for the detail panel.
+    /// Fetch full commit details for both panels.
     private func loadDetailCommit() {
-        guard let sha = detailCommitHash else {
-            detailCommit = nil
+        loadCurrentDetailCommit()
+        loadSelectedDetailCommit()
+    }
+
+    private func loadCurrentDetailCommit() {
+        guard let sha = currentDetailHash else {
+            currentDetailCommit = nil
             return
         }
-        // Skip if already showing this commit
-        if detailCommit?.id == sha { return }
+        if currentDetailCommit?.id == sha { return }
 
-        // Serve from cache immediately if available
         if let cached = commitDetailCache[sha] {
-            detailCommit = cached
-                return
+            currentDetailCommit = cached
+            return
         }
 
-        // Show the summary-only commit immediately (author, date, summary — no body yet)
-        // so the UI updates without waiting for the git subprocess.
         let summaryCommit = blame?.commits[sha] ?? currentCommit
-        if detailCommit?.id != summaryCommit?.id {
-            detailCommit = summaryCommit
+        if currentDetailCommit?.id != summaryCommit?.id {
+            currentDetailCommit = summaryCommit
         }
-        detailTask?.cancel()
-        detailTask = Task {
+        currentDetailTask?.cancel()
+        currentDetailTask = Task {
             guard let commit = try? await provider.commitDetail(for: sha, in: repoRoot) else { return }
-            guard !Task.isCancelled, self.detailCommitHash == sha else { return }
+            guard !Task.isCancelled, self.currentDetailHash == sha else { return }
             self.commitDetailCache[sha] = commit
-            self.detailCommit = commit
+            self.currentDetailCommit = commit
+        }
+    }
+
+    private func loadSelectedDetailCommit() {
+        guard let sha = selectedDetailHash else {
+            selectedDetailCommit = nil
+            return
+        }
+        if selectedDetailCommit?.id == sha { return }
+
+        if let cached = commitDetailCache[sha] {
+            selectedDetailCommit = cached
+            return
+        }
+
+        let summaryCommit = blame?.commits[sha]
+        if selectedDetailCommit?.id != summaryCommit?.id {
+            selectedDetailCommit = summaryCommit
+        }
+        selectedDetailTask?.cancel()
+        selectedDetailTask = Task {
+            guard let commit = try? await provider.commitDetail(for: sha, in: repoRoot) else { return }
+            guard !Task.isCancelled, self.selectedDetailHash == sha else { return }
+            self.commitDetailCache[sha] = commit
+            self.selectedDetailCommit = commit
         }
     }
 
@@ -441,12 +464,4 @@ public final class TimeMachineViewModel {
         try? process.run()
     }
 
-    /// Formatted date for the current commit, for display in the slider.
-    public var currentCommitDate: String {
-        guard let date = currentCommit?.authorDate else { return "" }
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter.string(from: date)
-    }
 }
