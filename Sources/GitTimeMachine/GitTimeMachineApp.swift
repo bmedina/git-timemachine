@@ -36,6 +36,14 @@ private struct TimeMachineCommands: Commands {
             }
             .keyboardShortcut("g", modifiers: [.shift, .command])
             .disabled(actions == nil)
+
+            Divider()
+
+            Button("Go to Line…") {
+                actions?.openGoToLine()
+            }
+            .keyboardShortcut("l")
+            .disabled(actions == nil)
         }
     }
 }
