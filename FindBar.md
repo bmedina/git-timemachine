@@ -70,7 +70,7 @@ term or press Enter/chevrons to navigate from where they left off.
 - Prior query is restored when bar re-opens; no auto-scroll until user navigates
 - `SearchMatch.range` stored now for use in Slice 3 highlighting
 
-### Slice 3 — In-row match highlighting
+### ✅ Slice 3 — In-row match highlighting (complete)
 - `BlameLineRow` gains `searchHighlights: [Range<String.Index>]` and `isCurrentMatch: Bool`
 - Code content `Text` built by splitting line at match ranges and concatenating styled fragments:
   - All matches: `Color.yellow.opacity(0.3)` background

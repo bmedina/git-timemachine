@@ -330,7 +330,7 @@ is rendered in the background ZStack. The parent clears it with `withAnimation(.
 ```swift
 public struct SearchMatch {
     public let lineId: Int                 // 1-based line ID
-    public let range: Range<String.Index>  // in BlameLine.content (for future highlight)
+    public let range: Range<String.Index>  // in BlameLine.content
 }
 
 // On TimeMachineViewModel:
@@ -343,6 +343,14 @@ public var searchScrollTrigger: Int       // incremented on each scroll-worthy c
 Search is debounced ~100ms. `runSearch()` re-scans all lines on query change and whenever `blame`
 changes (slider move). `searchScrollTrigger` is observed by `TimeMachineView` via `.onChange` to
 call `scrollController.scrollToLine(_:)` for the current match.
+
+`TimeMachineView` passes `searchMatches` and `currentSearchMatchIndex` to `BlameTextView`.
+`BlameTextView` builds a `[Int: [Range<String.Index>]]` dict keyed by `lineId` and passes each
+row's highlight ranges plus the current match range to `BlameLineRow`.
+
+`BlameLineRow` builds an `AttributedString` from the line content when highlights are present,
+applying `swiftUI.backgroundColor`: yellow (`Color.yellow.opacity(0.3)`) for all matches,
+orange (`Color.orange.opacity(0.5)`) for the current match. Zero overhead when no search is active.
 
 ## Color Mapping
 

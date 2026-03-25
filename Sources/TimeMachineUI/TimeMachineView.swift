@@ -205,6 +205,8 @@ public struct TimeMachineView: View {
                         scrollController: scrollController,
                         githubRepoURL: viewModel.githubRepoURL,
                         pulseLineId: pulseLineId,
+                        searchMatches: viewModel.searchMatches,
+                        currentSearchMatchIndex: viewModel.currentSearchMatchIndex,
                         onLineTap: { line in viewModel.selectLine(line) },
                         onRightClickSelect: { line in viewModel.selectLineForContextMenu(line) },
                         onJumpToCommit: { hash in

@@ -33,12 +33,31 @@ struct BlameLineRow: View {
     let isSelected: Bool
     let isPulsing: Bool
     let githubRepoURL: URL?
+    let searchHighlights: [Range<String.Index>]
+    let currentMatchRange: Range<String.Index>?
     let onTap: () -> Void
     let onRightClickSelect: () -> Void
     let onJumpToCommit: (String) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var pulseOpacity: Double = 0
+
+    private var contentText: Text {
+        guard !searchHighlights.isEmpty else { return Text(line.content) }
+        let str = line.content
+        var attrString = AttributedString(str)
+        for range in searchHighlights {
+            let color: Color = (range == currentMatchRange)
+                ? Color.orange.opacity(0.5)
+                : Color.yellow.opacity(0.3)
+            let startOffset = str.distance(from: str.startIndex, to: range.lowerBound)
+            let endOffset = str.distance(from: str.startIndex, to: range.upperBound)
+            let attrLower = attrString.index(attrString.startIndex, offsetByCharacters: startOffset)
+            let attrUpper = attrString.index(attrString.startIndex, offsetByCharacters: endOffset)
+            attrString[attrLower..<attrUpper].swiftUI.backgroundColor = color
+        }
+        return Text(attrString)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -53,7 +72,7 @@ struct BlameLineRow: View {
                 .frame(height: 16)
                 .padding(.horizontal, 4)
 
-            Text(line.content)
+            contentText
                 .font(font)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
@@ -258,6 +277,8 @@ struct BlameTextView: View {
     var scrollController: BlameScrollController?
     var githubRepoURL: URL?
     var pulseLineId: Int? = nil
+    var searchMatches: [SearchMatch] = []
+    var currentSearchMatchIndex: Int = -1
     let onLineTap: (BlameLine) -> Void
     let onRightClickSelect: (BlameLine) -> Void
     let onJumpToCommit: (String) -> Void
@@ -268,6 +289,18 @@ struct BlameTextView: View {
     var body: some View {
         let rows = BlameRow.flatten(blame.groups, githubRepoURL: githubRepoURL)
         let dateRange = blame.dateRange
+        // Build a per-lineId lookup for highlights (only when a search is active).
+        let highlightsByLine: [Int: [Range<String.Index>]] = searchMatches.isEmpty ? [:] : {
+            var dict: [Int: [Range<String.Index>]] = [:]
+            for match in searchMatches {
+                dict[match.lineId, default: []].append(match.range)
+            }
+            return dict
+        }()
+        let currentMatchLineId: Int? = (currentSearchMatchIndex >= 0 && currentSearchMatchIndex < searchMatches.count)
+            ? searchMatches[currentSearchMatchIndex].lineId : nil
+        let currentMatchRange: Range<String.Index>? = (currentSearchMatchIndex >= 0 && currentSearchMatchIndex < searchMatches.count)
+            ? searchMatches[currentSearchMatchIndex].range : nil
         GeometryReader { geo in
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -281,6 +314,8 @@ struct BlameTextView: View {
                             isSelected: row.groupId == selectedGroupId,
                             isPulsing: row.id == pulseLineId,
                             githubRepoURL: githubRepoURL,
+                            searchHighlights: highlightsByLine[row.id] ?? [],
+                            currentMatchRange: row.id == currentMatchLineId ? currentMatchRange : nil,
                             onTap: { onLineTap(row.line) },
                             onRightClickSelect: { onRightClickSelect(row.line) },
                             onJumpToCommit: onJumpToCommit
