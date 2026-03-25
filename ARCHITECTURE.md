@@ -20,9 +20,13 @@ Sources/
   GitTimeMachine/
     GitTimeMachineApp.swift         App entry point, multi-document coordinator, window lifecycle
 Resources/
-  AppIcon.icns                      App icon (copied from Time Machine.app)
+  dark_icon.svg                     App icon source (dark variant, used as the single icon)
+  light_icon.svg                    App icon source (light variant, kept for reference)
+  AppIcon.icns                      Generated app icon (run `make icns` to rebuild)
   Info.plist                        Bundle metadata (identifier, name, icon, min OS)
-Makefile                            build / bundle / install targets
+scripts/
+  make_icns.sh                      Converts dark_icon.svg → AppIcon.icns via rsvg-convert + iconutil
+Makefile                            icns / build / bundle / install targets
   TimeMachineCore/
     Models/
       Commit.swift                  Full commit metadata

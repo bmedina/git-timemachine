@@ -4,7 +4,10 @@ CONTENTS     := $(APP_BUNDLE)/Contents
 MACOS_DIR    := $(CONTENTS)/MacOS
 RESOURCES_DIR := $(CONTENTS)/Resources
 
-.PHONY: build bundle install
+.PHONY: build bundle install icns
+
+icns:
+	scripts/make_icns.sh
 
 build:
 	swift build -c release
