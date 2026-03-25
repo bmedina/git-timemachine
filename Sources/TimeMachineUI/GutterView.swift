@@ -16,7 +16,7 @@ struct GutterView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text("\(lineNumber)")
+            Text(verbatim: "\(lineNumber)")
                 .frame(width: 40, alignment: .trailing)
                 .foregroundStyle(.secondary)
 
