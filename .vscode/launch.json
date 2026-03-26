@@ -1,0 +1,64 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:git-timemachine}",
+            "name": "Debug GitTimeMachine",
+            "target": "GitTimeMachine",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug GitTimeMachine"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:git-timemachine}",
+            "name": "Release GitTimeMachine",
+            "target": "GitTimeMachine",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release GitTimeMachine"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:git-timemachine}",
+            "name": "Debug git-timemachine",
+            "target": "git-timemachine",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug git-timemachine"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:git-timemachine}",
+            "name": "Release git-timemachine",
+            "target": "git-timemachine",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release git-timemachine"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:git-timemachine}",
+            "name": "Debug GitTimeMachineApp",
+            "target": "GitTimeMachineApp",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug GitTimeMachineApp"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:git-timemachine}",
+            "name": "Release GitTimeMachineApp",
+            "target": "GitTimeMachineApp",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release GitTimeMachineApp"
+        }
+    ]
+}

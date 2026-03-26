@@ -32,13 +32,13 @@ public enum CLIInstallError: LocalizedError {
 /// administrator privileges`.
 public struct CLIInstaller {
     public static let installPath = "/usr/local/bin/git-timemachine"
-    static let marker = "# Installed by Git TimeMachine.app"
+    static let marker = "# Installed by Git Time Machine.app"
 
     /// The exact script content that should be at `installPath`.
     static var expectedScript: String {
         """
         #!/bin/bash
-        # Installed by Git TimeMachine.app — do not edit
+        # Installed by Git Time Machine.app — do not edit
         set -euo pipefail
 
         if [ $# -eq 0 ]; then
@@ -48,7 +48,7 @@ public struct CLIInstaller {
         if [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
           echo "Usage: git-timemachine <file>"
           echo ""
-          echo "Opens <file> in Git TimeMachine — a timelapse view for git"
+          echo "Opens <file> in Git Time Machine — a timelapse view for git"
           echo "Shows the file's blame-annotated content at any point in"
           echo "its history, with a slider to travel through time."
           exit 0

@@ -3,9 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>com.git-timemachine</string>
+    <string>io.github.bmedina.git-timemachine</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
     <key>CFBundleName</key>
-    <string>Git TimeMachine</string>
+    <string>Git Time Machine</string>
     <key>CFBundleExecutable</key>
     <string>GitTimeMachine</string>
     <key>CFBundleIconFile</key>
@@ -20,7 +24,7 @@
                 <string>git-timemachine</string>
             </array>
             <key>CFBundleURLName</key>
-            <string>com.git-timemachine.open</string>
+            <string>io.github.bmedina.git-timemachine.open</string>
         </dict>
     </array>
 </dict>

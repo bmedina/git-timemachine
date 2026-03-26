@@ -230,7 +230,7 @@ private struct DocumentWindowContent: View {
                 Button("Cancel", role: .cancel) { }
             } message: {
                 Text(
-                    "\(CLIInstaller.installPath) already exists and was not installed by Git TimeMachine. Replace it?"
+                    "\(CLIInstaller.installPath) already exists and was not installed by Git Time Machine. Replace it?"
                 )
             }
             // Install error
@@ -294,7 +294,7 @@ struct GitTimeMachineApp: App {
         .windowStyle(.hiddenTitleBar)
 
         // Document windows — one per file
-        WindowGroup("Git TimeMachine", for: URL.self) { $fileURL in
+        WindowGroup("Git Time Machine", for: URL.self) { $fileURL in
             if let fileURL {
                 DocumentWindowContent(fileURL: fileURL, installer: installer)
             }
