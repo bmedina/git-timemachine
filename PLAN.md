@@ -418,6 +418,7 @@ Loading indicator while blame computes.
 - DONE: Search
 - DONE: Bug fix: When selected BlameGroup goes out of scope, strange animation happens.
 - DONE: Add menu items for go to line and search.
+- Make sure all code stays formatted properly.
 - Fix scrolling with up/down arrows. Next BlameView should scroll fully into view.
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
