@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # scripts/make_icns.sh
-# Generates Resources/AppIcon.icns from a single SVG source.
-# Requires: rsvg-convert (brew install librsvg), iconutil (macOS built-in)
+# Generates Resources/AppIcon.icns from a PNG or SVG source.
 #
-# Usage: scripts/make_icns.sh [icon.svg]
-#   Defaults to Resources/dark_icon.svg
+# PNG usage (no extra deps, uses macOS built-in sips):
+#   scripts/make_icns.sh Resources/TimeLapse-iOS-Default-1024x1024@1x.png
+#
+# SVG usage (requires: brew install librsvg):
+#   scripts/make_icns.sh [image file]
+#   Defaults to Resources/TimeLapse-macOS-Default-1024x1024@1x.png
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-SVG="${1:-$REPO_ROOT/Resources/dark_icon.svg}"
+INPUT="${1:-$REPO_ROOT/Resources/TimeLapse-macOS-Default-1024x1024@1x.png}"
 OUTPUT="$REPO_ROOT/Resources/AppIcon.icns"
 
-command -v rsvg-convert >/dev/null 2>&1 || { echo "Error: 'rsvg-convert' not found. Install via: brew install librsvg"; exit 1; }
-[[ -f "$SVG" ]] || { echo "Error: SVG not found: $SVG"; exit 1; }
+[[ -f "$INPUT" ]] || { echo "Error: input not found: $INPUT"; exit 1; }
 
 TMPDIR=$(mktemp -d)
 ICONSET="$TMPDIR/AppIcon.iconset"
@@ -36,11 +38,18 @@ declare -a SLOTS=(
     "icon_512x512@2x   1024"
 )
 
-echo "Generating icon sizes from $SVG..."
+EXT="${INPUT##*.}"
+echo "Generating icon sizes from $INPUT..."
 for slot in "${SLOTS[@]}"; do
     name=$(echo "$slot" | awk '{print $1}')
     px=$(echo "$slot"   | awk '{print $2}')
-    rsvg-convert -w "$px" -h "$px" "$SVG" -o "$ICONSET/${name}.png"
+    DEST="$ICONSET/${name}.png"
+    if [[ "$EXT" == "svg" || "$EXT" == "SVG" ]]; then
+        command -v rsvg-convert >/dev/null 2>&1 || { echo "Error: 'rsvg-convert' not found. Install via: brew install librsvg"; exit 1; }
+        rsvg-convert -w "$px" -h "$px" "$INPUT" -o "$DEST"
+    else
+        sips -z "$px" "$px" "$INPUT" --out "$DEST" >/dev/null
+    fi
 done
 
 echo "Building $OUTPUT..."

@@ -7,7 +7,7 @@ RESOURCES_DIR := $(CONTENTS)/Resources
 .PHONY: build bundle install icns
 
 icns:
-	scripts/make_icns.sh
+	scripts/make_icns.sh Resources/TimeLapse-macOS-Default-1024x1024@1x.png
 
 build:
 	swift build -c release
