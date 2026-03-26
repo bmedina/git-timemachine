@@ -421,8 +421,8 @@ Loading indicator while blame computes.
 - Fix scrolling with up/down arrows. Next BlameView should scroll fully into view.
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
-- IN PROGRESS: Make real app with CLI that just launches the GUI app (see `plans/cli-gui-split.md`)
-- 
+- DONE: Make real app with CLI that just launches the GUI app (see `plans/cli-gui-split.md`)
+- BUG: git errors going back in time on /Users/bmedina/devel/ps0/photoshop/projects/psweb/src/dialogs/commerce/showCCEUpgradeDialog.ts
 
 **Validates:** Feels like a real tool, handles edge cases.
 
