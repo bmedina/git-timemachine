@@ -182,6 +182,7 @@ class BlameScrollController {
         case top
         case bottom
         case scrollTo(row: Int, anchor: UnitPointKey)
+        case scrollToOffset(CGFloat)
     }
 
     /// Wrapper to make UnitPoint Equatable for the Command enum.
@@ -211,6 +212,8 @@ class BlameScrollController {
     var scrollOffset: CGFloat = 0
     /// Row height in pixels, set once by BlameTextView.
     var rowHeight: CGFloat = 18
+    /// Actual viewport height in pixels, kept up-to-date by BlameTextView.
+    var viewportHeight: CGFloat = 0
     /// Viewport-relative Y position of the selected group, captured just before a
     /// commit switch. Consumed by BlameTextView after the new scroll is applied.
     var capturedViewportY: CGFloat? = nil
@@ -253,6 +256,33 @@ class BlameScrollController {
         let target = max(1, currentAnchorRow - visibleRows)
         currentAnchorRow = target
         emit(.scrollTo(row: target, anchor: .top))
+    }
+
+    /// Scrolls the minimum amount so that the entire group [firstRow, lastRow] is visible.
+    /// If the group is taller than the viewport:
+    ///   direction < 0 (up)   → puts firstRow at the top
+    ///   direction > 0 (down) → puts lastRow at the bottom
+    func scrollGroupIntoView(firstRow: Int, lastRow: Int, direction: Int) {
+        guard viewportHeight > 0 else { return }
+        let firstY = CGFloat(firstRow - 1) * rowHeight
+        let lastBottom = CGFloat(lastRow) * rowHeight
+        let groupHeight = lastBottom - firstY
+        let currentTop = scrollOffset
+        let currentBottom = scrollOffset + viewportHeight
+
+        let newOffset: CGFloat
+        if groupHeight <= viewportHeight {
+            if firstY >= currentTop && lastBottom <= currentBottom {
+                return  // already fully visible
+            } else if firstY < currentTop {
+                newOffset = firstY
+            } else {
+                newOffset = lastBottom - viewportHeight
+            }
+        } else {
+            newOffset = direction < 0 ? firstY : lastBottom - viewportHeight
+        }
+        emit(.scrollToOffset(max(0, newOffset)))
     }
 
     /// Update the anchor without scrolling (e.g. when selection-driven scroll happens).
@@ -365,6 +395,8 @@ struct BlameTextView: View {
                         offset = rowY
                     }
                     scrollPos = ScrollPosition(y: offset)
+                case .scrollToOffset(let offset):
+                    scrollPos = ScrollPosition(y: offset)
                 }
             }
         }
@@ -384,6 +416,7 @@ struct BlameTextView: View {
         guard let controller = scrollController else { return }
         controller.totalRows = rowCount
         controller.rowHeight = rowHeight
+        controller.viewportHeight = viewHeight
         let estimated = max(1, Int(viewHeight / rowHeight))
         controller.visibleRows = estimated
     }

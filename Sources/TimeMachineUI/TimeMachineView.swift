@@ -100,8 +100,26 @@ private struct KeyboardNavigation: ViewModifier {
             scrollController.captureSelectionViewportY(anchorLine: viewModel.selectedDisplayLine)
             viewModel.jumpSliderToEnd()
         // Group selection
-        case (.upArrow,    []):        viewModel.stepGroup(by: -1)
-        case (.downArrow,  []):        viewModel.stepGroup(by: 1)
+        case (.upArrow, []):
+            let prev = viewModel.selectedGroup
+            viewModel.stepGroup(by: -1)
+            if let group = viewModel.selectedGroup, group.id != prev?.id {
+                scrollController.scrollGroupIntoView(
+                    firstRow: group.lines[0].id,
+                    lastRow: group.lines[group.lines.count - 1].id,
+                    direction: -1
+                )
+            }
+        case (.downArrow, []):
+            let prev = viewModel.selectedGroup
+            viewModel.stepGroup(by: 1)
+            if let group = viewModel.selectedGroup, group.id != prev?.id {
+                scrollController.scrollGroupIntoView(
+                    firstRow: group.lines[0].id,
+                    lastRow: group.lines[group.lines.count - 1].id,
+                    direction: 1
+                )
+            }
         case (.escape,     []):        onEscape()
         // Scroll to top/bottom
         case (.home,       []):        scrollController.scrollToTop()
