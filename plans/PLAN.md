@@ -432,8 +432,10 @@ Loading indicator while blame computes.
 - DONE: Color the slider for how long the current selection is alive
 - DONE: Separate commit details for current commit vs. selected section
 - Go to specific commit. If the file was not changed in that commit, show a message and go to what the file *did* look like at that commit.
-- Color legend
+- Put full(er) path or clickable document icon in the titlebar
+- Clickable PR links
 - Better coloring (non-linear scale)
+- Color legend
 
 ### Planned architectural evolution
 
