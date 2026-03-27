@@ -419,7 +419,7 @@ Loading indicator while blame computes.
 - DONE: Bug fix: When selected BlameGroup goes out of scope, strange animation happens.
 - DONE: Add menu items for go to line and search.
 - Make sure all code stays formatted properly.
-- Fix scrolling with up/down arrows. Next BlameView should scroll fully into view.
+- DONE: Fix scrolling with up/down arrows. Next BlameView should scroll fully into view.
 - Fix window size persistence (position saves correctly, size does not — NSHostingView overrides restored frame)
 - Inline error banner for git failures
 - DONE: Make real app with CLI that just launches the GUI app (see `plans/cli-gui-split.md`)
